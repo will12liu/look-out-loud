@@ -1,0 +1,175 @@
+// Follows one eye as it looks up and down. The pupil's size doesn't matter here.
+//
+// It works on a small gray picture around the eye, scaled so the iris is always
+// the same size, and centered on where the eye was when it was resting ("home").
+// In every frame it finds two things:
+//   1. how far the iris moved from home,
+//   2. how far the skin around the eye moved. If the head or the phone moves,
+//      both move together, so only the difference counts as looking.
+// Distances are in iris radiuses (about 6 mm). Up is positive.
+
+const PATCH_R = 16;                     // the iris radius in the small picture
+const PATCH = 160;                      // its width and height: 5 iris radiuses each way
+const MIDDLE = PATCH / 2;
+const LOOK_UP_DOWN = 1.5, LOOK_SIDE = 1.2;   // how far to search for the iris
+const HEAD_REACH = 1.0;                 // how far to search for the skin
+const FAINT = 8;                        // the iris edge must be at least this much darker than the white
+const FADED = 0.25;                     // and at least this share of how clear it was at rest
+const SAME_SKIN = 0.75;                 // below this match, the head turned or something is in the way
+const GAZE = {
+  answer_seconds: 3,
+  start: 0.7,          // the eyes need this long to get there
+  min_tracked: 0.5,    // share of pictures where both the iris and the skin were found
+  held: 0.7,           // share of the answer that must be past the line, so a glance doesn't count
+  CLEAR: 0.3,          // a look must move the iris at least this far, about 2 mm
+  EACH: 4,             // practice: this many up and this many down
+  MISSES: 1,           // practice answers that may be unclear. None may be backwards
+};
+const EDGE_ANGLES = [-30, -20, -10, 0, 10, 20, 30, 40].map(a => [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)]);
+
+// rgba is a PATCH x PATCH picture. Green shows brown irises best, red shows blue ones.
+function grayPatch(rgba) {
+  const gray = new Float32Array(PATCH * PATCH);
+  for (let i = 0; i < gray.length; i++) gray[i] = (rgba[4 * i] + rgba[4 * i + 1]) / 2;
+  return gray;
+}
+
+const middleOf = list => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// The iris is a dark disc with something brighter on its left and right.
+// The lids can hide its top and bottom, so only the sides are used.
+function irisAt(gray, x, y, r) {
+  const at = (px, py) => gray[Math.round(py) * PATCH + Math.round(px)];
+  let worst = Infinity;
+  for (const side of [-1, 1]) {
+    const jumps = EDGE_ANGLES.map(([c, s]) => at(x + side * c * (r + 2.5), y + s * (r + 2.5)) - at(x + side * c * (r - 2.5), y + s * (r - 2.5)));
+    worst = Math.min(worst, middleOf(jumps));
+  }
+  return worst;
+}
+
+// Gives back {x, y, score}: how far the iris is from the middle, in pixels.
+function findIrisNear(gray) {
+  let best = { score: -Infinity, x: 0, y: 0, r: PATCH_R };
+  const tryAt = (x, y, r) => { const score = irisAt(gray, MIDDLE + x, MIDDLE + y, r); if (score > best.score) best = { score, x, y, r }; };
+  const up = LOOK_UP_DOWN * PATCH_R, side = LOOK_SIDE * PATCH_R;
+  for (let y = -up; y <= up; y += 2) for (let x = -side; x <= side; x += 2) for (const r of [PATCH_R - 1, PATCH_R + 1]) tryAt(x, y, r);
+  const { x, y } = best;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (const r of [PATCH_R - 1, PATCH_R, PATCH_R + 1]) tryAt(x + dx, y + dy, r);
+  return best;
+}
+// ---- How far the skin moved ----
+
+// Half size is enough for skin, and four times faster.
+function halve(gray) {
+  const n = PATCH / 2, small = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = 2 * y * PATCH + 2 * x;
+    small[y * n + x] = (gray[i] + gray[i + 1] + gray[i + PATCH] + gray[i + PATCH + 1]) / 4;
+  }
+  return small;
+}
+
+// Only the cheek and the sides. The lids and the eyebrow move when the eye looks up or down.
+const SKIN = (() => {
+  const n = PATCH / 2, r = PATCH_R / 2, edge = HEAD_REACH * r + 1, spots = [];
+  for (let y = edge; y < n - edge; y++) for (let x = edge; x < n - edge; x++) {
+    const across = Math.abs(x - n / 2) / r, down = (y - n / 2) / r;
+    if (down > 2.2 || (across > 3 && down > -1)) spots.push([x, y]);
+  }
+  return spots;
+})();
+
+// Slides the resting picture over this one and keeps the place where they agree best.
+// Gives back {x, y, match} in the pixels of the big picture. match is 1 when they agree perfectly.
+function findSkin(rest, small) {
+  const n = PATCH / 2, reach = Math.round(HEAD_REACH * PATCH_R / 2);
+  const values = SKIN.map(([x, y]) => rest[y * n + x]), mean = values.reduce((a, b) => a + b) / values.length;
+  const wanted = values.map(v => v - mean), size = Math.sqrt(wanted.reduce((s, v) => s + v * v, 0));
+  const agree = (dx, dy) => {
+    let sum = 0, squares = 0, both = 0;
+    for (let i = 0; i < SKIN.length; i++) {
+      const v = small[(SKIN[i][1] + dy) * n + SKIN[i][0] + dx];
+      sum += v; squares += v * v; both += v * wanted[i];
+    }
+    return both / size / Math.sqrt(Math.max(1e-6, squares - sum * sum / SKIN.length));
+  };
+  let best = { match: -1, x: 0, y: 0 };
+  const seen = {};
+  for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) {
+    const match = seen[[x, y]] = agree(x, y);
+    if (match > best.match) best = { match, x, y };
+  }
+  // Between pixels: the top of a curve through the best one and its neighbors.
+  const top = (a, b, c) => a === undefined || c === undefined || a + c - 2 * b === 0 ? 0 : (a - c) / (2 * (a + c - 2 * b));
+  const { x, y, match } = best;
+  return { match, x: 2 * (x + top(seen[[x - 1, y]], match, seen[[x + 1, y]])), y: 2 * (y + top(seen[[x, y - 1]], match, seen[[x, y + 1]])) };
+}
+
+// ---- One answer ----
+
+class GazeTracker {
+  constructor() { this.home = null; this.rest = null; this.found = []; }
+
+  // eye is [x, y, radius] in camera pixels, while they rest. Everything is compared with this.
+  setHome(eye) { this.home = eye; this.rest = null; this.found = []; }
+
+  // The square of the camera picture that addPatch wants, shrunk to PATCH x PATCH.
+  square() { const [x, y, r] = this.home, half = MIDDLE / PATCH_R * r; return [x - half, y - half, 2 * half]; }
+
+  addPatch(rgba, seconds) {
+    const gray = grayPatch(rgba), iris = findIrisNear(gray), small = halve(gray);
+    if (!this.rest) {
+      if (iris.score < FAINT) return;                 // a blink: wait for an open eye
+      this.rest = small;
+      this.clear = iris.score;
+    }
+    const skin = findSkin(this.rest, small);
+    this.clear = Math.max(this.clear, iris.score);
+    const ok = iris.score > Math.max(FAINT, FADED * this.clear) && skin.match > SAME_SKIN && Math.hypot(skin.x, skin.y) < 0.95 * HEAD_REACH * PATCH_R;
+    this.found.push({ t: seconds, up: ok ? (skin.y - iris.y) / PATCH_R : null });
+  }
+
+  // Steadied positions: up is positive, null means it couldn't be measured.
+  trace() {
+    return this.found.map((f, i) => {
+      const around = this.found.slice(Math.max(0, i - 2), i + 3).filter(g => g.up !== null).map(g => g.up);
+      return { t: f.t, up: f.up !== null && around.length >= 3 ? middleOf(around) : null };
+    });
+  }
+}
+
+// What the eye did after the tone: a list of how far it was from its resting place.
+// null if too much of it couldn't be seen.
+function gazeMoves(trace, tone) {
+  const part = (from, to) => trace.filter(p => p.t - tone >= from && p.t - tone < to);
+  const seen = list => list.filter(p => p.up !== null).map(p => p.up);
+  const before = part(-1.5, 0.2), after = part(GAZE.start, GAZE.answer_seconds);
+  if (!before.length || !after.length) return null;
+  if (Math.min(seen(before).length / before.length, seen(after).length / after.length) < GAZE.min_tracked) return null;
+  const rest = middleOf(seen(before));
+  return seen(after).map(v => v - rest);
+}
+
+// model has two lines: past model.up is yes, past model.down is no, between them is no answer.
+function readGaze(moves, model) {
+  if (!moves) return { label: "unsure", chance: null, why: "too many blinks or lost frames" };
+  const share = test => moves.filter(test).length / moves.length;
+  if (share(v => v > model.up) >= GAZE.held) return { label: "yes", chance: 0.95, why: "" };
+  if (share(v => v < model.down) >= GAZE.held) return { label: "no", chance: 0.05, why: "" };
+  return { label: "unsure", chance: 0.5, why: "the change was not clear" };
+}
+
+// rows is a list of gazeMoves results, labels a list of 1 (up) or 0 (down).
+// Puts the lines halfway to where this person usually looks.
+function learnGaze(rows, labels) {
+  const usual = want => middleOf(rows.filter((_, i) => labels[i] === want).map(middleOf));
+  const up = usual(1), down = usual(0);
+  const model = { up: Math.max(GAZE.CLEAR, up / 2), down: Math.min(-GAZE.CLEAR, down / 2) };
+  const read = rows.map(r => readGaze(r, model).label), wanted = labels.map(l => l ? "yes" : "no");
+  const right = read.filter((r, i) => r === wanted[i]).length;
+  const backwards = read.filter((r, i) => r !== "unsure" && r !== wanted[i]).length;
+  return { works: !backwards && right >= rows.length - GAZE.MISSES, more: false, right, of: rows.length, up, down, flipped: up < -GAZE.CLEAR && down > GAZE.CLEAR, model };
+}
+
+if (typeof module !== "undefined") module.exports = { GazeTracker, gazeMoves, readGaze, learnGaze, GAZE, PATCH, PATCH_R };

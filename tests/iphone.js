@@ -38,7 +38,7 @@ const wanted = process.argv.slice(2), seconds = +(process.env.SECONDS_EACH || 75
     const file = path.join(root, decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
     fs.readFile(file, (e, data) => { r.writeHead(e ? 404 : 200, { "Content-Type": kinds[path.extname(file)] || "application/octet-stream" }); r.end(data); });
   }).listen(0);
-  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
   const play = async name => {
     const s = S[name], page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = [];
     page.on("pageerror", e => errors.push(e.stack));

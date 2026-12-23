@@ -13,7 +13,14 @@
 
   async function startDemo(auto = false) {
     if (talk) talk.stop();
-    eye = new DemoEye(demoScreen, voice);
+    const signal = $("signal").value, words = DEMO_WORDS[signal];
+    eye = new DemoEye(demoScreen, voice, signal);
+    $("title").textContent = words.title;
+    $("about").textContent = words.about;
+    for (const [id, [what, means]] of [["near", words.yes], ["far", words.no]]) { $(id).querySelector("strong").textContent = what; $(id).querySelector("span").textContent = means; }
+    $("drawn-eye").setAttribute("aria-label", words.eye);
+    $("seconds").textContent = words.time;
+    $("scene").style.display = signal === "gaze" ? "none" : "";
     setAuto(auto);
     const mine = talk = new Conversation(eye, demoScreen, voice, false);
     try {
@@ -30,7 +37,7 @@
 
   $("thought").innerHTML = SENTENCES.map((s, i) => `<option value="${i}">${safe(s.say)}</option>`).join("");
   $("thought").value = SENTENCES.findIndex(s => s.say.startsWith("I'm cold"));
-  $("thought").onchange = $("misread").onchange = () => startDemo(eye.auto);
+  $("thought").onchange = $("misread").onchange = $("signal").onchange = () => startDemo(eye.auto);
   $("sound").onchange = () => {
     voice.unlock();
     $("heard").setAttribute("aria-live", $("sound").checked ? "off" : "polite");

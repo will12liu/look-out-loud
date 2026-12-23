@@ -1,4 +1,4 @@
-// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo|updown|bump|idle|nodown [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -8,6 +8,8 @@ const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
   camera: {}, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  // Answering by looking up or down: a whole session, the head being bumped, nobody answering, and someone who can't look down.
+  updown: { gaze: true }, bump: { gaze: true, moveHeadAfter: 10 }, idle: { gaze: true, idleAfter: 10 }, nodown: { gaze: true, noDown: true },
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -18,7 +20,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     fs.readFile(file, (e, data) => { r.writeHead(e ? 404 : 200, { "Content-Type": kinds[path.extname(file)] || "application/octet-stream" }); r.end(data); });
   }).listen(0);
   const address = `http://localhost:${server.address().port}/`;
-  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
   const page = await browser.newPage({ viewport: name === "demo" ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack));
@@ -44,6 +46,15 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     }
     check((await page.innerText(".huge")).startsWith("I'm cold"), "answering by hand finds the sentence");
     await snap("spoken");
+    // The other way to answer.
+    await page.selectOption("#signal", "gaze");
+    await page.click("#far");
+    await page.waitForTimeout(1200);
+    await snap("down");
+    await page.click("#auto");
+    await page.waitForSelector(".huge", { timeout: 170000 });
+    check((await page.innerText(".huge")).startsWith("I'm cold"), "looking up and down finds it too");
+    await page.selectOption("#signal", "pupil");
     // By itself, with misreads, for a few other thoughts.
     await page.check("#misread");
     for (const k of [6, 28]) {
@@ -63,13 +74,15 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     await page.addInitScript({ path: path.join(__dirname, "fake_patient.js") });
     await page.goto(address + "#camera");
     if (name === "alone") await page.check("[data-alone]");
+    const gaze = !!plans[name].gaze;
+    if (gaze) await page.check("[data-updown]");
     await snap("intro");
     await press("camera");
     if (name === "blocked") {
       await see("The camera is blocked", 10);
       check(true, "says how to allow the camera");
     } else {
-      await see("Pupil is clear", 40);
+      await see(gaze ? "Eye is clear" : "Pupil is clear", 40);
       check(await page.evaluate(() => document.querySelectorAll(".checks .ok").length >= 3), "aiming screen finds the eye");
       await snap("aim");
       if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; });   // to save time
@@ -101,11 +114,14 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         for (let i = 0; i < 2; i++) { await press("aim"); await press("learn"); await see("Practice 1 of 2", 5); await page.waitForSelector(".fill .huge", { timeout: 80000 }); }
         await snap("third");
         check((await page.innerText(".fill")).includes("third try") && !(await page.locator("[data-do=aim]").count()), "stops offering practice after three refusals");
+      } else if (name === "nodown") {
+        check(result.includes("can't follow") && result.includes("Looking down"), "refuses someone who can't look down, and says so");
+        check(!(await page.locator("[data-do=begin]").count()), "and offers no way to start asking");
       } else if (name === "refuse") {
         check(result.includes("can't read"), "refuses an eye whose pupil doesn't shrink");
         check(!(await page.locator("[data-do=begin]").count()), "and offers no way to start asking");
       } else {
-        check(result.includes("It can read"), "learns this eye");
+        check(result.includes(gaze ? "It can follow" : "It can read"), "learns this eye");
         const began = Date.now();
         await page.evaluate(() => {          // note what the model made of each answer
           window.READ = [];
@@ -117,7 +133,12 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
           };
         });
         await press("begin");
-        if (name === "camera") {
+        if (name === "bump" || name === "idle") {
+          await see("last three answers", 90);
+          const read = await page.evaluate(() => READ);
+          for (const r of read) console.log("     " + r.join(", "));
+          check(read.length >= 3 && read.slice(-3).every(r => r[2] === "unsure"), name === "bump" ? "a moving head is never read as an answer" : "looking straight ahead is never read as an answer");
+        } else if (name === "camera" || name === "updown") {
           await page.waitForTimeout(9000);
           await snap("question");
           await press("pause");

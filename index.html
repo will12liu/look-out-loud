@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Look Out Loud</title>
-<meta name="description" content="People who can't move or speak answer yes or no with their pupil until a phone finds the sentence they mean.">
+<meta name="description" content="People who can't move or speak answer yes or no with one eye until a phone finds the sentence they mean.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -14,10 +14,11 @@
 <div id="demo">
   <main>
     <header><strong>Look Out Loud</strong><a href="#camera">Camera prototype</a></header>
-    <h1>You can't speak or move. Answer with your pupil.</h1>
-    <p>For people who can't blink or move their eyes reliably, but can still change focus. Pick a thought, then answer the phone's yes or no questions. It reads the size of the pupil, not where you look.</p>
+    <h1 id="title">You can't speak or move. Answer with your pupil.</h1>
+    <p id="about">For people who can't blink or move their eyes reliably, but can still change focus. Pick a thought, then answer the phone's yes or no questions. It reads the size of the pupil, not where you look.</p>
     <div class="pick">
       <div><label for="thought">What you are thinking</label><select id="thought"></select></div>
+      <div><label for="signal">How you answer</label><select id="signal"><option value="pupil">Look near or far</option><option value="gaze">Look up or down</option></select></div>
       <button id="auto" class="line">Answer for me</button>
     </div>
     <div class="heard"><span id="heard-lead">You hear</span><strong id="heard" aria-live="polite"></strong></div>
@@ -32,7 +33,7 @@
       <path d="M18 128C120 14 236 -6 334 0C462 6 566 72 630 160" fill="none" stroke="#a9660f" stroke-width="10" stroke-linecap="round"/>
       <g clip-path="url(#lid)">
         <rect width="640" height="290" fill="#fffaf2"/>
-        <g transform="translate(322 146)">
+        <g id="drawn-iris" transform="translate(322 146)">
           <circle r="122" fill="#341b0e"/><circle r="114" fill="#6b3d20"/>
           <circle r="88" fill="none" stroke="#8d5630" stroke-width="44" stroke-dasharray="5 9"/>
           <circle r="70" fill="none" stroke="#b0733f" stroke-width="16" stroke-dasharray="3 8"/>
@@ -40,8 +41,9 @@
           <rect x="-52" y="-66" width="22" height="40" rx="4" fill="#fff"/><circle cx="44" cy="48" r="8" fill="#fff" opacity=".6"/>
         </g>
         <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172L612 200C540 110 440 52 326 50C236 48 128 78 30 190Z" fill="#17130f" opacity=".2"/>
+        <path id="upper-lid" d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172V-120H30Z" fill="#e0a063" stroke="#17130f" stroke-width="11"/>
       </g>
-      <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172" fill="none" stroke="#17130f" stroke-width="11" stroke-linecap="round"/>
+      <path id="lid-crease" d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172" fill="none" stroke="#17130f" stroke-width="11" stroke-linecap="round"/>
       <path d="M30 158C100 226 200 272 318 274C420 276 520 244 612 172" fill="none" stroke="#17130f" stroke-width="4"/>
     </svg>
     <p id="eye-note" aria-live="polite"></p>
@@ -57,7 +59,7 @@
   <section aria-label="What the caregiver sees">
     <h2>What the caregiver sees</h2>
     <div class="phone"><div id="demo-screen" class="screen"></div></div>
-    <p>Simulated eye, sped up. A real answer takes about 12 seconds. The camera version is a prototype: it hasn't run on an iPhone or been answered by a real person yet.</p>
+    <p>Simulated eye, sped up. A real answer takes about <span id="seconds">12</span> seconds. The camera version is a prototype: it hasn't run on an iPhone or been answered by a real person yet.</p>
   </section>
 </div>
 
@@ -70,6 +72,8 @@
 <script src="sentences.js"></script>
 <script src="guesser.js"></script>
 <script src="learn.js"></script>
+<script src="gaze.js"></script>
+<script src="signals.js"></script>
 <script src="voice.js"></script>
 <script src="screens.js"></script>
 <script src="conversation.js"></script>

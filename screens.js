@@ -6,7 +6,7 @@ const percent = chance => Math.round(chance * 100);
 const buttons = (...list) => `<div class="buttons">${list.map(([name, text, main]) => `<button data-do="${name}"${main ? ' class="main"' : ""}>${text}</button>`).join("")}</div>`;
 const statusLine = (left, right = "") => `<div class="status"><span>${safe(left)}</span><span>${safe(right)}</span></div>`;
 const ask = (small, big) => `<div class="ask"><p>${safe(small)}</p><div class="big">${safe(big)}</div></div>`;
-const graph = `<div><svg class="graph" viewBox="0 0 290 84" role="img" aria-label="Pupil size over time"><path d="M0 42H290" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><path data-line fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="under"><span data-size></span><strong data-read></strong></div></div>`;
+const graph = `<div><svg class="graph" viewBox="0 0 290 84" role="img" aria-label="The answer signal over time"><path d="M0 42H290" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><path data-line fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="under"><span data-size></span><strong data-read></strong></div></div>`;
 const alarm = v => v.alarm ? `<p class="alarm" role="alert">They may be having trouble breathing. Check them now.</p>` : "";
 const speaker = `<svg viewBox="0 0 48 48" aria-hidden="true" width="56"><path d="M6 18v12h8l12 9V9L14 18Z" fill="currentColor"/><path d="M32 17q6 7 0 14M37 11q12 13 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>`;
 
@@ -31,12 +31,18 @@ const SCREENS = {
   paused: v => ["", statusLine("Paused") + `<div class="fill"><div class="huge">Paused</div><p>${safe(v.why || "Let them rest. The answers so far are kept.")}</p></div>` + `<button class="line" data-do="restart" style="color:inherit;border-color:currentColor">Start over from question 1</button>` +
     buttons(["aim", "Check the camera"], ["resume", "Continue", true])],
 
-  intro: v => ["", statusLine("Set up", "1 of 3") + `<div class="big">Before you start</div><ol class="steps">
+  intro: v => ["", statusLine("Set up", "1 of 3") + `<div class="big">Before you start</div>
+    <fieldset><legend>How will they answer?</legend>
+      <label class="alone"><input type="radio" name="signal" data-updown${v.gaze ? " checked" : ""}> Look up or down. Try this first if they can move their eyes</label>
+      <label class="alone"><input type="radio" name="signal" data-nearfar${v.gaze ? "" : " checked"}> Look near or far. For someone who can't</label></fieldset>
+    <ol class="steps">
       <li>Put this phone on a stand, back camera facing one eye, about 35 cm away.</li>
-      <li>Fix a small dot 15 cm from that eye, just out of the camera's way.</li>
-      <li>Pick a spot on the far wall just above the dot.</li>
+      <li class="near-only">Fix a small dot 15 cm from that eye, just out of the camera's way.</li>
+      <li class="near-only">Pick a spot on the far wall just above the dot.</li>
       <li>Put one lamp to the side. Turn off silent mode so they can hear.</li>
-      <li>Tell them: <b>wait for the high tone. Then look at the dot for yes, or keep looking at the wall for no, until the low tone.</b></li>
+      <li class="near-only">Tell them: <b>wait for the high tone. Then look at the dot for yes, or keep looking at the wall for no, until the low tone.</b></li>
+      <li class="gaze-only">Keep the phone level with their face, not upside down. Hold their head still if it moves.</li>
+      <li class="gaze-only">Tell them: <b>look straight ahead and wait for the high tone. Then look up for yes, or down for no, and stay there until the low tone.</b></li>
       <li>Tell them it will offer to stop every 10 questions.</li></ol>
     <p>No pictures are saved or sent anywhere. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
     <label class="alone"><input type="checkbox" data-alone> I'm alone. Tell me out loud how to aim, then start practice by yourself. Three beeps mean: look at the screen.</label>
@@ -48,6 +54,11 @@ const SCREENS = {
   practice: v => ["", statusLine("Set up", "3 of 3") + ask("Saying out loud", v.text) + graph +
     `<p>Practice ${v.done + 1} of ${v.of}</p><div class="dots">${Array.from({ length: v.of }, (_, i) => `<i${i < v.done ? ' class="done"' : ""}></i>`).join("")}</div>
     <p>Every eye is different, so the app learns this one before it asks anything.</p><div class="push"></div>` + buttons(["aim", "Stop"])],
+
+  // Up and down. up and down are how far the eye usually went, in iris radiuses.
+  learnedGaze: v => v.works
+    ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can follow this eye.</div><p>It read ${v.right} of ${v.of} practice answers correctly. Looking anywhere in between counts as no answer.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
+    : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't follow this eye yet.</div><p>${v.flipped ? "Up and down came out swapped. Is the phone upside down?" : v.up < GAZE.CLEAR ? "Looking up didn't move the eye far enough." : v.down > -GAZE.CLEAR ? "Looking down didn't move the eye far enough." : "Some answers were unclear or went the wrong way."} ${v.last ? "That was the third try, so it stops here. Reload the page to try again, or to try near and far instead." : "Check that they stay looking until the low tone, and try again. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
 
   learned: v => v.works
     ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye.</div><p>It could tell near from far in ${v.right} of ${v.of} practice answers, before learning anything about this person. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
@@ -94,18 +105,20 @@ class Screen {
     const line = this.find("line");
     if (!line) return;
     const seen = trace.filter(p => p.ratio !== null).map(p => p.ratio);
-    const center = seen.length ? middle(seen.slice(0, 30)) - 0.04 : 0.42;   // the resting size sits near the top
+    const gaze = this.signal === "gaze", scale = gaze ? 32 : 380;         // up/down is measured from the resting place
+    const center = gaze ? 0 : seen.length ? middle(seen.slice(0, 30)) - 0.04 : 0.42;   // the resting size sits near the top
     let path = "", drawing = false;
     for (const p of trace) {
       if (p.ratio === null || p.t < from) { drawing = false; continue; }
-      const x = 6 + (p.t - from) / (to - from) * 278, y = Math.min(80, Math.max(4, 42 - (p.ratio - center) * 380));
+      const x = 6 + (p.t - from) / (to - from) * 278, y = Math.min(80, Math.max(4, 42 - (p.ratio - center) * scale));
       path += `${drawing ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
       drawing = true;
     }
     line.setAttribute("d", path);
     // The newest frame often has no reading yet, so take the last one of the past third of a second.
     const last = trace.slice(-5).filter(p => p.ratio !== null).pop();
-    this.find("size").textContent = last ? `Pupil ${percent(last.ratio)}% of iris` : trace.length ? "Pupil not in view" : "";
+    if (gaze) this.find("size").textContent = last ? last.ratio > GAZE.CLEAR ? "Eye up" : last.ratio < -GAZE.CLEAR ? "Eye down" : "Eye in the middle" : trace.length ? "Eye not in view" : "";
+    else this.find("size").textContent = last ? `Pupil ${percent(last.ratio)}% of iris` : trace.length ? "Pupil not in view" : "";
     this.find("read").textContent = reading;
   }
 }

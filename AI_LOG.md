@@ -15,3 +15,5 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | Playwright (Microsoft, Apache 2.0) | Running the tests | Not part of the app |
 | Dec 23, 2026 | Public resting-pupil recordings: APURE, La Rosa et al. (doi 10.5281/zenodo.10497437, CC BY 4.0), 20 people, and OpenNeuro ds008302 (CC0), 112 people | Training the starter model in `learn.js` | We slowed them to 15 readings a second, scaled them and added simulated near looks. The recordings are not in this repo |
 | Dec 23, 2026 | Claude (Anthropic) | The starter model and the practice scoring in `learn.js` | |
+| Dec 23, 2026 | Claude (Anthropic) | Wrote the up/down way of answering: `gaze.js`, `signals.js`, its screens, demo and tests | The team asked whether the app could follow where someone looks |
+| Dec 23, 2026 | Two published medical videos (CC BY, doi 10.3389/fneur.2017.00429 and doi 10.1007/s00415-023-12155-6) | Building and testing `gaze.js` on real eyes | Not in this repo. Claude marked where the eyes were looking |

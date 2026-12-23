@@ -86,5 +86,20 @@ const share = shrink => { let n = 0; for (let i = 0; i < 300; i++) n += person(s
 const can = share(0.2), cannot = share(0);
 check(can > 95, `accepts an eye that shrinks 20%: ${can.toFixed(0)}% of the time`);
 check(cannot < 3, `refuses an eye that doesn't shrink: accepted ${cannot.toFixed(1)}% of the time`);
+
+// Looking up and down: people who can, who only half can, and who do nothing.
+const { learnGaze, readGaze, GAZE } = require("../gaze.js");
+const look = far => Array.from({ length: 34 }, () => far * (0.8 + 0.4 * random()) + 0.05 * bell());
+function lookers(up, down) {
+  const labels = [1, 0, 1, 0, 1, 0, 1, 0];
+  return learnGaze(labels.map(l => look(l ? up : down)), labels);
+}
+const both = lookers(0.6, -0.9), small = lookers(0.4, -0.45), oneWay = lookers(0.6, 0), still = lookers(0, 0), swapped = lookers(-0.6, 0.8);
+check(both.works && small.works, "up/down: accepts big and small looks");
+check(!oneWay.works && !still.works, "up/down: refuses someone who can only look one way, or who does nothing");
+check(!swapped.works && swapped.flipped, "up/down: notices an upside-down phone");
+const read = moves => readGaze(moves, both.model).label;
+check(read(look(0.6)) === "yes" && read(look(-0.9)) === "no" && read(look(0)) === "unsure" && read(null) === "unsure", "up/down: reads yes, no and nothing");
+check(read([...look(0.6).slice(0, 15), ...look(0)]) === "unsure", "up/down: a quick glance isn't an answer");
 module.exports = { fitModel };
 process.exitCode = failed ? 1 : 0;

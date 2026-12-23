@@ -102,3 +102,9 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
 
 .alone { display: flex; gap: 12px; align-items: center; min-height: 44px; font-weight: 600; }
 .alone input { width: 24px; height: 24px; flex: none; }
+
+fieldset { border: 2px solid currentColor; border-radius: 14px; padding: 8px 14px 10px; margin: 0; }
+legend { font-weight: 700; padding: 0 6px; }
+fieldset input { accent-color: var(--yellow); }
+.screen:has([data-updown]:checked) .near-only, .screen:has([data-nearfar]:checked) .gaze-only { display: none; }
+#upper-lid { transform: translateY(var(--lid, 0)); }

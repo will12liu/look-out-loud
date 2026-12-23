@@ -1,6 +1,6 @@
-// The real thing: films one eye, measures the pupil and asks the questions.
+// The real thing: films one eye, measures the pupil or follows where it looks, and asks the questions.
 
-const REST_SECONDS = 6;     // looking far before each answer, same as the training sessions
+const HOME_SECONDS = 1.9;   // this long before the tone, note where the resting eye is (up/down only)
 const LOW_TONE = 500;       // the answer was read, relax
 const ANSWER_TONE = 1150;   // answer now
 const ZOOM = 2;
@@ -23,9 +23,15 @@ const OUT_LOUD = {
 };
 
 class CameraEye {
-  constructor(voice) {
+  constructor(voice, signal = "pupil") {
     this.voice = voice;
+    this.signal = signal;     // "pupil" or "gaze", see signals.js
+    this.words = SIGNALS[signal];
     this.tracker = new PupilTracker();
+    this.gaze = new GazeTracker();
+    this.patch = document.createElement("canvas");
+    this.patch.width = this.patch.height = PATCH;
+    this.patchPen = this.patch.getContext("2d", { willReadFrequently: true });
     this.model = null;
     this.turn = 0;            // goes up when a wait should be thrown away
     this.lastAnswer = -99;
@@ -144,6 +150,12 @@ class CameraEye {
     const pixels = this.dotPen.getImageData(0, 0, 16, 16).data;
     this.light = this.light.filter(p => p[0] > t - 10);
     this.light.push([t, pixels.reduce((sum, v, i) => i % 4 === 3 ? sum : sum + v, 0)]);
+    if (this.gaze.home) {
+      const [x, y, side] = this.gaze.square();
+      this.patchPen.clearRect(0, 0, PATCH, PATCH);
+      this.patchPen.drawImage(video, left + x, top + y, side, side, 0, 0, PATCH, PATCH);
+      this.gaze.addPatch(this.patchPen.getImageData(0, 0, PATCH, PATCH).data, t);
+    }
     let small = null;
     if (tracker.wantsSmall()) {
       tinyPen.drawImage(video, left, top, w, h, 0, 0, tiny.width, tiny.height);
@@ -209,23 +221,33 @@ class CameraEye {
     return result;
   }
 
+  // Up/down only: remember where the eye is while it rests.
+  noteHome() {
+    const seen = this.tracker.found.filter(f => f.m && f.t > now() - 1).map(f => f.m.eye);
+    this.gaze.setHome(seen.length ? [0, 1, 2].map(i => middle(seen.map(eye => eye[i]))) : null);
+  }
+
   // Says something, waits for the rest, plays the tone and watches the answer.
   // Gives back when the tone played. If they can't have heard it, it pauses.
   async watch(text) {
     this.turn++;
     const began = now();
-    this.phase = "Looking far";
+    this.phase = this.words.resting;
     this.toneAt = null;
     let heard = await this.unlessDropped(this.voice.say(text));
     if (!heard) heard = await this.unlessDropped(this.voice.say(text));     // once more before giving up
     if (!heard) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
-    const rested = Math.max(this.lastAnswer, began) + REST_SECONDS;
-    await this.unlessDropped(wait(Math.max(0.6, rested - now())));
+    const rested = Math.max(this.lastAnswer, began) + this.words.rest;
+    if (this.signal === "gaze") {
+      await this.unlessDropped(wait(Math.max(0, rested - now() - HOME_SECONDS)));
+      this.noteHome();
+      await this.unlessDropped(wait(HOME_SECONDS));
+    } else await this.unlessDropped(wait(Math.max(0.6, rested - now())));
     if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(ANSWER_TONE);
     this.toneAt = now();
     this.phase = "Answer now";
-    await this.unlessDropped(wait(SHAPE.answer_seconds));
+    await this.unlessDropped(wait(this.words.seconds));
     // If they can't hear the low tone, they may still be looking at the dot when the next one starts.
     if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(LOW_TONE);
@@ -237,7 +259,7 @@ class CameraEye {
   async ask(text, fact, stopped) {
     try {
       const tone = await this.watch(text);
-      const answer = this.lightChanged(tone) ? { label: "unsure", chance: null, why: LIGHT_CHANGED } : this.tracker.answer(tone, this.model);
+      const answer = this.signal === "gaze" ? readGaze(gazeMoves(this.gaze.trace(), tone), this.model) : this.lightChanged(tone) ? { label: "unsure", chance: null, why: LIGHT_CHANGED } : this.tracker.answer(tone, this.model);
       this.phase = { yes: "Yes", no: "No", unsure: "Unsure" }[answer.label];
       await this.unlessDropped(wait(1));
       return answer;
@@ -251,6 +273,11 @@ class CameraEye {
   // Used in practice. Gives back the features, or null if too much was hidden or the light changed.
   async example(text) {
     const tone = await this.watch(text);
+    if (this.signal === "gaze") {
+      const trace = this.gaze.trace();
+      await this.unlessDropped(wait(0.4));
+      return { row: gazeMoves(trace, tone), trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), up: p.up })) };
+    }
     const trace = choosePupils(this.tracker.found).filter(p => p.t > tone - 2);
     await this.unlessDropped(wait(0.4));               // so the next words don't start over the low tone
     return { row: this.lightChanged(tone) ? null : makeFeatures(trace, tone, SHAPE), trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
@@ -267,7 +294,7 @@ class CameraEye {
   cancel() { this.dropAnswer(); const go = this.resume; this.resumed = null; if (go) go(); }
 
   redraw() {}
-  explain(why) { return why === LIGHT_CHANGED ? "The light changed, and light moves the pupil too. Keep the room steady." : why === "the change was not clear" ? "The pupil change was too small to call." : "They blinked or the pupil was hidden for too long."; }
+  explain(why) { return why === LIGHT_CHANGED ? "The light changed, and light moves the pupil too. Keep the room steady." : why === "the change was not clear" ? this.words.small : this.words.hidden; }
   async breather() { await Promise.all([wait(1.6), this.voice.say("I couldn't tell. I'll ask again.")]); await this.resumed; }
   async needsHelp(why) { this.onHelp(why); await this.resumed; }
 }
@@ -297,7 +324,7 @@ class LiveApp {
     });
   }
 
-  open() { this.close(); this.screen.show("intro"); }
+  open() { this.close(); this.screen.show("intro", { gaze: this.signal === "gaze" }); }
   close() {
     if (this.talk) this.talk.stop();
     if (this.eye) this.eye.close();
@@ -327,6 +354,9 @@ class LiveApp {
     this.voice.unlock();
     this.starting = true;
     this.alone = this.screen.find("alone").checked;
+    const signal = this.screen.find("updown").checked ? "gaze" : "pupil";
+    if (signal !== this.signal) { this.model = null; this.refused = 0; }      // practice taught the other one
+    this.signal = this.screen.signal = signal;
     const problem = this.screen.find("problem");
     problem.textContent = "Starting the camera…";
     problem.scrollIntoView({ block: "center" });
@@ -334,7 +364,7 @@ class LiveApp {
     this.warned = false;
     if (this.alone) this.speak("Starting. If the phone asks, allow the camera. Then put it on the stand, with the back camera facing one eye.");
     const still = setInterval(() => { if (this.alone && !this.speaking) this.speak("Still starting. Please wait."); }, 10000);
-    const eye = new CameraEye(this.voice);
+    const eye = new CameraEye(this.voice, this.signal);
     eye.keepAwake();                    // right after the tap, before the camera question
     eye.model = this.model || null;     // the phone stopped the camera: keep what practice taught
     this.model = null;
@@ -360,10 +390,10 @@ class LiveApp {
       eye.drawView(screen.find("view"));
       if (t - (this.checkedAt || 0) < 0.5) return;
       this.checkedAt = t;
-      const h = eye.health(), checks = [
+      const h = eye.health(), part = eye.signal === "gaze" ? "eye" : "pupil", checks = [
         [h.found, "Eye found", "Looking for an eye. Center one eye in the picture.", FIND_EYE],
         [h.width >= NEEDED_WIDTH, "Close enough", "Move the phone closer."],
-        [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
+        [h.clear, `${part[0].toUpperCase()}${part.slice(1)} is clear`, h.enough ? `Can't see the ${part} well. Move the lamp or cover reflections.` : `Checking the ${part}. Hold still.`],
       ];
       if (this.alone) {
         if (!this.voice.canPlay()) this.voice.wake();
@@ -379,7 +409,8 @@ class LiveApp {
     } else if (screen.find("line") && screen.name !== "unsure") {
       if (eye.tracker.count % 3) return;                    // drawing is slow, so not every frame
       const start = eye.toneAt === null ? t - 2 : eye.toneAt - 2;
-      screen.drawTrace(eye.tracker.recent(8), start, start + 7, eye.phase);
+      const trace = eye.signal === "gaze" ? eye.gaze.trace().map(p => ({ t: p.t, ratio: p.up })) : eye.tracker.recent(8);
+      screen.drawTrace(trace, start, start + 2 + eye.words.seconds, eye.phase);
     }
   }
 
@@ -395,7 +426,7 @@ class LiveApp {
     this.repeats = same ? this.repeats + 1 : 0;
     this.guided = text;
     if (text === SLEEPY) this.warned = true;
-    this.speak(text || "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice starts now.").then(heard => {
+    this.speak(text || `I can see your ${this.eye.signal === "gaze" ? "eye" : "pupil"}. Keep your head still and ${this.eye.words.wall}. After each high tone, do what I said. Stop at the low tone. Practice starts now.`).then(heard => {
       this.guidedAt = now();
       // Only if they heard it, and the eye didn't get lost while it was talking.
       if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.learn();
@@ -425,7 +456,7 @@ class LiveApp {
     const todo = [], rows = [], labels = [], traces = [];
     let missed = 0, unread = "", of = 0, result = null;
     const addRound = () => {
-      for (let i = 0; i < PRACTICE.EACH; i++) todo.push(1, 0);
+      for (let i = 0; i < (eye.signal === "gaze" ? GAZE : PRACTICE).EACH; i++) todo.push(1, 0);
       todo.sort(() => Math.random() - 0.5);
       of += todo.length;
     };
@@ -433,7 +464,7 @@ class LiveApp {
     try {
       while (todo.length) {
         const yes = todo.shift();
-        const text = yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
+        const text = yes ? eye.words.yes : eye.words.no;
         this.screen.show("practice", { text, done: rows.length, of });
         const { row, trace } = await eye.example(unread + text);
         if (mine !== this.learning) return;
@@ -441,7 +472,7 @@ class LiveApp {
         if (row) {
           rows.push(row); labels.push(yes); traces.push(trace);
           if (todo.length) continue;
-          result = learnEye(rows, labels, predict);
+          result = eye.signal === "gaze" ? learnGaze(rows, labels) : learnEye(rows, labels, predict);
           if (!result.more) break;
           addRound();
           this.screen.show("practice", { text: "Almost clear. A few more, to be sure.", done: rows.length, of });
@@ -457,12 +488,12 @@ class LiveApp {
       }
     } catch (e) { if (e !== CHANGED) throw e; return; }
     this.learning = false;
-    this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
+    this.practiceData = { made: new Date().toISOString(), signal: eye.signal, features: eye.words.data, labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
     if (!result.works) this.refused = (this.refused || 0) + 1;
     eye.model = result.works ? result.model : null;
     if (this.alone) this.tell(result.works ? "Practice is done. It can read your eye. Look at the screen." : "Practice is done. It can't read your eye yet. Look at the screen.");
     this.alone = false;       // from here on, they can read the screen
-    this.screen.show("learned", { ...result, last: this.refused >= PRACTICE.TRIES });
+    this.screen.show(eye.signal === "gaze" ? "learnedGaze" : "learned", { ...result, last: this.refused >= PRACTICE.TRIES });
   }
 
   async begin() {
@@ -495,7 +526,7 @@ class LiveApp {
   save() {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(this.practiceData)], { type: "application/json" }));
-    link.download = "pupil-practice.json";
+    link.download = `${this.practiceData.signal}-practice.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 300000);
   }
