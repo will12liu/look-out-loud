@@ -1,4 +1,4 @@
-"""Collect real photos for the 'how unsure am I' training. Raters said ok / low / unusable for each photo.
+"""Collect real photos for the 'how unsure am I' training. The raters were Claude agents (AI), not people. They said ok / low / unusable for each photo.
 -> data/qr: crops (several per photo, slightly different framing and blur), true ratio (or -1 when nobody could see the pupil edge)
    data/qt: the same for TEST people (used only for the final score): both raters ok vs both raters unusable"""
 import json,cv2,numpy as np,os,sys

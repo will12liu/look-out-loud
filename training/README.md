@@ -110,7 +110,7 @@ This is the recipe, not an exact replay: we trained in several rounds, so you wi
 
 - **The photos are not here**, because they show real people. `prepare_photos.py` cuts them out of the two public sets once you download those. The three `*_photos.json` files say which photos we used and where the iris and pupil are.
 - **Who marked them:** a program fitted the pupils in the clinic photos, and AI agents marked the iPhone photos. No person has checked the marks.
-- **Split by person:** nobody in `test_photos.json` was used for training.
+- **Split by person:** none of the 15 people in `test_photos.json` (53 photos) was used for training. They come from the same iPhone photo set as 289 of the training photos, all taken with the same phone model (iPhone 13). Expect more error on other phones. Another 125 photos, in `val_photos.json`, were used only for tuning.
 - After training we took 1.4 off the pupil output, chosen on the `val_photos.json` people, because it read slightly too big.
 - `train_quality.py` adds the part that guesses its own error. It needs the output of `quality_real.py`, which reads rating files we didn't keep here, so those two are only a record of what we ran.
 
@@ -118,7 +118,7 @@ This is the recipe, not an exact replay: we trained in several rounds, so you wi
 
 ## The starter model
 
-Nobody publishes recordings of single near looks from many people, so we built the "yes" answers ourselves. We took real resting pupils from 132 people, shrank them the way one measured near look does, and added a phone camera's jitter and lost frames. Then we trained the same 4-feature model as `train.py`. To make it again, run `python starter_training/make_starter.py` (about 3 minutes).
+We found no public recordings of single near looks from many people, so we built the "yes" answers ourselves. We took real resting pupils from 132 people, shrank them the way one measured near look does, and added a phone camera's jitter and lost frames. Then we trained the same 4-feature model as `train.py`. To make it again, run `python starter_training/make_starter.py` (about 3 minutes).
 
 **On simulated looks**, tested on people it never saw:
 
@@ -150,7 +150,7 @@ What this taught us:
 - **Real near looks are weaker than we assumed.** They shrank the pupil by about 15% on average. Our simulated ones averaged about 22%.
 - **More resting people don't help.** The score stops rising after about 10 people. A small neural network was only 1 to 2 points better on simulated looks.
 - **Your own answers are enough.** On the two real people, a model trained on just their own first 16 answers scored 84% with phone noise added, against 81% for the starter. That gap is small enough to be luck, but it was also sure enough to answer more often.
-- **The two work best together.** The app only gets 12 practice answers. In a replay on recorded pupils, a personal model that starts from the starter model got more sentences right than one that starts from nothing (85% against 79%).
+- **The two work best together.** The app gets only 12 practice answers, or 24 if it's a close call. In a replay on recorded pupils, a personal model that starts from the starter model got more sentences right than one that starts from nothing (85% against 79%).
 - **Answers might not need 5 seconds.** On the real tries, stopping at 3 seconds worked at least as well. People who start slowly would lose out, so we keep 5 seconds until we know how fast our users are.
 - **A "no" is weaker than a "yes".** A failed try looks exactly like a no.
 
