@@ -36,9 +36,10 @@ class Conversation {
       } else {
         this.screen.show("unsure", { number: this.answers + 1, live: this.live, why: this.eye.explain(answer.why) });
         this.eye.redraw();
-        await this.eye.breather();
+        const paused = await this.eye.breather();
+        if (this.stopped) throw STOPPED;
+        if (paused) afterBreak();
       }
-      if (this.stopped) throw STOPPED;
     }
   }
 

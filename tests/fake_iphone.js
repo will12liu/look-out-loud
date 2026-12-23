@@ -88,7 +88,7 @@
   window.hide = on => { Object.defineProperty(document, "hidden", { value: on, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); };
 
   // ---- The rest ----
-  Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { if (T.noWakeLock) throw new DOMException("no", "NotAllowedError"); } } });
+  Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { if (T.noWakeLock) throw new DOMException("no", "NotAllowedError"); return { released: false, release() { this.released = true; } }; } } });
   addEventListener("DOMContentLoaded", () => {
     PRACTICE.EACH = 2;
     if (T.slow) { const real = CameraEye.prototype.measureFrame; CameraEye.prototype.measureFrame = async function (t) { const m = await real.call(this, t); await wait(T.slow); return m; }; }

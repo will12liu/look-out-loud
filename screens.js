@@ -31,18 +31,18 @@ const SCREENS = {
   paused: v => ["", statusLine("Paused") + `<div class="fill"><div class="huge">Paused</div><p>${safe(v.why || "Let them rest. The answers so far are kept.")}</p></div>` + `<button class="line" data-do="restart" style="color:inherit;border-color:currentColor">Start over from question 1</button>` +
     buttons(["aim", "Check the camera"], ["resume", "Continue", true])],
 
-  intro: v => ["", statusLine("Set up", "1 of 3") + `<div class="big">Before you start</div><ol class="steps">
-      <li>Put this phone on a stand, back camera facing one eye, about 35 cm away.</li>
-      <li>Fix a small dot 15 cm from that eye, just out of the camera's way.</li>
-      <li>Pick a spot on the far wall just above the dot.</li>
-      <li>Put one lamp to the side. Turn off silent mode so they can hear.</li>
+  intro: v => ["", statusLine("Set up", "1 of 3") + `<div class="big">Before you start</div>
+    <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}> I'm alone. Tell me out loud what to do. Three beeps mean: look at the screen.</label><ol class="steps">
+      <li>Put the phone on a stand, 35 cm (14 inches) from one eye. Point the back camera at that eye. Keep the phone just below eye level, so they can see the wall over it.</li>
+      <li>Tape a small dot to a stick. Fix it 15 cm (6 inches) from that eye, just above the camera's view.</li>
+      <li>Pick a spot on the far wall. They should see it just above the dot.</li>
+      <li>Put one lamp to the side. Turn the volume up and silent mode off.</li>
       <li>Tell them: <b>wait for the high tone. Then look at the dot for yes, or keep looking at the wall for no, until the low tone.</b></li>
       <li>Tell them it will offer to stop every 10 questions.</li></ol>
     <p>No pictures are saved or sent anywhere. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
-    <label class="alone"><input type="checkbox" data-alone> I'm alone. Tell me out loud how to aim, then start practice by yourself. Three beeps mean: look at the screen.</label>
     <p data-problem role="alert"></p><div class="push"></div>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])],
 
-  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">Put their eye in the middle</div>${v.note ? `<p>${safe(v.note)}</p>` : ""}<canvas class="view" data-view width="400" height="400" aria-label="Camera view of the eye"></canvas><div class="checks" data-checks></div><p class="tiny" data-facts></p><div class="push"></div>` +
+  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">Put their eye in the middle</div>${v.note ? `<p>${safe(v.note)}</p>` : ""}<div class="checks" data-checks role="status"></div><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas><p class="tiny" data-facts></p><div class="push"></div>` +
     buttons(...(v.learned ? [["learn", "Practice again"], ["resume", "Continue", true]] : [["learn", "Start practice", true]]))],
 
   practice: v => ["", statusLine("Set up", "3 of 3") + ask("Saying out loud", v.text) + graph +

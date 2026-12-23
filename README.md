@@ -18,7 +18,7 @@ python3 -m http.server
 Run that in this folder, then open http://localhost:8000 .
 
 - **The first page is the demo.** You control a drawn eye. It needs no camera.
-- **"Use a real eye"** (or `#camera` at the end of the address) is the real app. On a phone it needs an https address, because browsers block the camera anywhere else.
+- **"Camera prototype"** (or `#camera` at the end of the address) is the real app. On a phone it needs an https address, because browsers block the camera anywhere else.
 
 ## Use it with a real eye
 

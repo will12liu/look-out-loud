@@ -80,6 +80,13 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         await press("aim");
         await page.waitForTimeout(8000);
         check((await page.innerText("#live-screen")).includes("Put their eye"), "and doesn't restart after someone taps Stop");
+        await page.evaluate(() => { PRACTICE.EACH = 2; });
+        await press("learn");
+        await page.waitForSelector("[data-do=begin]", { timeout: 90000 });
+        await press("begin");
+        await see("Is it about your breathing?", 40);
+        const later = await texts();
+        check(later.some(t => t.endsWith("Questions start now.")), "aims again before the questions, then asks by itself");
         await browser.close(); server.close(); process.exit(failed ? 1 : 0);
       }
       if (name === "close") await page.evaluate(() => {      // a close call, then a refusal, three times
