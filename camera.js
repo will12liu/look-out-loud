@@ -35,6 +35,8 @@ class CameraEye {
     this.model = null;
     this.turn = 0;            // goes up when a wait should be thrown away
     this.lastAnswer = -99;
+    this.pupilSkipped = 0;
+    this.drawn = 0;
     this.misreads = 0;        // unknown with a real eye, so never shown
     this.times = [];
     this.light = [];          // [time, brightness of the whole picture]
@@ -141,7 +143,7 @@ class CameraEye {
     return { left: Math.round((videoWidth - w) / 2), top: Math.round((videoHeight - h) / 2), w, h };
   }
 
-  measureFrame(t) {
+  async measureFrame(t) {
     const { video, piece, piecePen, tiny, tinyPen, tracker } = this, { left, top, w, h } = this.view();
     if (tiny.width !== SEARCH_WIDTH || tiny.height !== Math.round(h * SEARCH_WIDTH / w)) {
       tiny.width = SEARCH_WIDTH; tiny.height = Math.round(h * SEARCH_WIDTH / w);
@@ -154,7 +156,9 @@ class CameraEye {
       const [x, y, side] = this.gaze.square();
       this.patchPen.clearRect(0, 0, PATCH, PATCH);
       this.patchPen.drawImage(video, left + x, top + y, side, side, 0, 0, PATCH, PATCH);
-      this.gaze.addPatch(this.patchPen.getImageData(0, 0, PATCH, PATCH).data, t);
+      await this.gaze.addPatch(this.patchPen.getImageData(0, 0, PATCH, PATCH).data, t, tracker.network);
+      // The pupil isn't needed now, only a rough idea of where the eye is. Skipping it saves the phone work.
+      if (this.pupilSkipped++ % 3) return this.eye;
     }
     let small = null;
     if (tracker.wantsSmall()) {
@@ -407,7 +411,7 @@ class LiveApp {
       const html = checks.map(([ok, good, bad]) => `<div class="${ok ? "ok" : ""}">${ok ? good : bad}</div>`).join("");
       if (html !== this.checksShown || !screen.find("checks").innerHTML) screen.find("checks").innerHTML = this.checksShown = html;
     } else if (screen.find("line") && screen.name !== "unsure") {
-      if (eye.tracker.count % 3) return;                    // drawing is slow, so not every frame
+      if (eye.drawn++ % 3) return;                    // drawing is slow, so not every frame
       const start = eye.toneAt === null ? t - 2 : eye.toneAt - 2;
       const trace = eye.signal === "gaze" ? eye.gaze.trace().map(p => ({ t: p.t, ratio: p.up })) : eye.tracker.recent(8);
       screen.drawTrace(trace, start, start + 2 + eye.words.seconds, eye.phase);

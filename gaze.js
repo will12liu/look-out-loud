@@ -16,6 +16,7 @@ const HEAD_REACH = 1.0;                 // how far to search for the skin, from 
 const HEAD_FAR = 3;                     // the head moved further than this: stop trusting it
 const FAINT = 8;                        // the iris edge must be at least this much darker than the white
 const FADED = 0.25;                     // and at least this share of how clear it was at rest
+const IRIS_SHARE = 0.38;                // the eye model must see at least this much of a full iris at the spot
 const SAME_SKIN = 0.75;                 // below this match, the head turned or something is in the way
 const GAZE = {
   answer_seconds: 3,
@@ -50,15 +51,37 @@ function irisAt(gray, x, y, r) {
 }
 
 // Gives back {x, y, score}: how far the iris is from the middle, in pixels.
-function findIrisNear(gray) {
+// not is a spot to stay away from, when the first try turned out to be something else.
+function findIrisNear(gray, not = null) {
   let best = { score: -Infinity, x: 0, y: 0, r: PATCH_R };
-  const tryAt = (x, y, r) => { const score = irisAt(gray, MIDDLE + x, MIDDLE + y, r); if (score > best.score) best = { score, x, y, r }; };
+  const tryAt = (x, y, r) => {
+    if (not && Math.hypot(x - not.x, y - not.y) < PATCH_R) return;
+    const score = irisAt(gray, MIDDLE + x, MIDDLE + y, r);
+    if (score > best.score) best = { score, x, y, r };
+  };
   const up = LOOK_UP_DOWN * PATCH_R, side = LOOK_SIDE * PATCH_R;
   for (let y = -up; y <= up; y += 2) for (let x = -side; x <= side; x += 2) for (const r of [PATCH_R - 1, PATCH_R + 1]) tryAt(x, y, r);
   const { x, y } = best;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (const r of [PATCH_R - 1, PATCH_R, PATCH_R + 1]) tryAt(x + dx, y + dy, r);
   return best;
 }
+
+// Asks the eye model how much iris it sees at a spot: 0 is none, about 1 is a whole one.
+// Eyebrows and closed lids can look like an iris to the edge search, but not to the model.
+async function irisShare(network, rgba, { x, y, r }) {
+  const side = 128, big = 45, image = new Float32Array(3 * side * side);     // the model expects an iris radius of 45
+  for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
+    const px = Math.min(PATCH - 1.01, Math.max(0, MIDDLE + x + (u - 63.5) * r / big)), py = Math.min(PATCH - 1.01, Math.max(0, MIDDLE + y + (v - 63.5) * r / big));
+    const left = Math.floor(px), top = Math.floor(py), fx = px - left, fy = py - top, i = 4 * (top * PATCH + left);
+    for (let c = 0; c < 3; c++)
+      image[(c * side + v) * side + u] = ((rgba[i + c] * (1 - fx) + rgba[i + 4 + c] * fx) * (1 - fy) + (rgba[i + 4 * PATCH + c] * (1 - fx) + rgba[i + 4 * PATCH + 4 + c] * fx) * fy) / 255;
+  }
+  const { chances } = await network(image);
+  let seen = 0;
+  for (let i = 0; i < side * side; i++) if (chances[i] > 0.5) seen++;
+  return seen / (Math.PI * big * big);
+}
+
 // ---- How far the skin moved ----
 
 // Half size is enough for skin, and four times faster.
@@ -122,17 +145,26 @@ class GazeTracker {
     return [x + this.drift[0] * scale - half, y + this.drift[1] * scale - half, 2 * half];
   }
 
-  addPatch(rgba, seconds) {
-    const gray = grayPatch(rgba), iris = findIrisNear(gray), small = halve(gray);
+  // network is the eye model from engine/. Without it, up and down still work, but less surely.
+  async addPatch(rgba, seconds, network = null) {
+    const home = this.home, gray = grayPatch(rgba), small = halve(gray);
+    let iris = findIrisNear(gray), real = iris.score > FAINT;
+    if (real && network && await irisShare(network, rgba, iris) < IRIS_SHARE) {
+      iris = findIrisNear(gray, iris);                // something else had stronger edges: try the next best spot
+      real = iris.score > FAINT && await irisShare(network, rgba, iris) >= IRIS_SHARE;
+    }
+    if (home !== this.home) return;                   // a new question started meanwhile
     if (!this.rest) {
-      if (iris.score < FAINT) return;                 // a blink: wait for an open eye
+      if (!real) return;                              // a blink: wait for an open eye
       this.rest = small;
       this.clear = iris.score;
     }
     const skin = findSkin(this.rest, small);
-    this.clear = Math.max(this.clear, iris.score);
-    const ok = iris.score > Math.max(FAINT, FADED * this.clear) && skin.match > SAME_SKIN && Math.max(Math.abs(skin.x), Math.abs(skin.y)) < 0.95 * HEAD_REACH * PATCH_R;
-    this.found.push({ t: seconds, up: ok ? (skin.y - iris.y) / PATCH_R : null });
+    if (real) this.clear = Math.max(this.clear, iris.score);
+    const still = skin.match > SAME_SKIN && Math.max(Math.abs(skin.x), Math.abs(skin.y)) < 0.95 * HEAD_REACH * PATCH_R;
+    const open = real && (network || iris.score > FADED * this.clear);
+    // shut: the face is in view, but there is no iris in it.
+    this.found.push({ t: seconds, up: still && open ? (skin.y - iris.y) / PATCH_R : null, shut: still ? !real : null });
     if (skin.match > SAME_SKIN) {
       const next = [this.drift[0] + skin.x, this.drift[1] + skin.y];
       if (Math.hypot(...next) < HEAD_FAR * PATCH_R) this.drift = next;
