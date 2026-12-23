@@ -25,7 +25,7 @@ Run that in this folder, then open http://localhost:8000 .
 1. Put the iPhone on a stand, back camera facing one eye, 35 cm away. The caregiver sees the screen.
 2. Fix a dot 15 cm from the eye, out of the camera's way. Put one lamp to the side.
 3. Aim until all three checks pass.
-4. Practice for about 2 and a half minutes: 6 near looks and 6 far looks, in random order. The app learns this eye. If it can't tell the two apart, it says so and won't ask questions.
+4. Practice for about 2 and a half minutes: 6 near looks and 6 far looks, in random order. If it's a close call, it asks for 12 more. The app starts from a shared starter model and adjusts it to this eye. If it can't tell near from far, it says so and won't ask questions, and it stops offering after three tries.
 5. Ask. Each question takes about 11 to 13 seconds.
 
 "Save numbers" after practice downloads the pupil sizes and labels, with no pictures. They could be used to improve the shared model later.
@@ -36,7 +36,7 @@ Run that in this folder, then open http://localhost:8000 .
 |---|---|
 | `sentences.js` | Every sentence and question. **Edit this one to change what it can say** |
 | `guesser.js` | Picks the next question and updates each sentence's chance (Bayes' rule) |
-| `learn.js` | Learns yes and no from the practice answers (logistic regression) |
+| `learn.js` | Learns yes and no from the practice answers (logistic regression), starting from a shared model |
 | `conversation.js` | The order of things: ask, narrow down, check three times, speak |
 | `camera.js` | The real eye: camera, timing and setup |
 | `demo.js` | The drawn eye |
@@ -74,13 +74,14 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Nobody answering, 20% false yes | Something was spoken 3.2% of the time |
 | Random yes and no | Something was spoken 22% of the time, mostly "Please stop the questions". Another sentence in about 3% (separate simulation) |
 | Whole session with a cartoon eye that shrinks 20% | Right sentence in about 3 minutes, including two pauses |
-| Cartoon eye that never shrinks | Refused in 4 of 5 runs. One run passed on a lucky wobble, so the bar was raised from a 5% to an 8% shrink. In made-up practices the new bar let through 0 of 3,300 ordinary eyes, and about 1 in 500 restless ones |
+| Cartoon eye that never shrinks | Refused after practice, as it should |
+| Practice replayed on 72 people's recorded resting pupils, with simulated near looks | At a 15% shrink, 85% pass practice and 56% of everyone ends with the right sentence. At 20%, 97% and 85%. With no shrink, 0.4% pass |
 | Eye hidden halfway | Counted nothing, asked again, then stopped for help |
 | Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
 | Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
 | Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
 
-Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/browser.js` with `breaks`, `refuse`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The practice counts (3,300 and 1 in 500) came from a separate simulation that isn't in this folder.
+Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/browser.js` with `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
 
 ## Settings you can change
 
@@ -88,7 +89,7 @@ Run `npm install`, then `npx playwright install chromium`. `npm test` checks the
 |---|---|
 | The name "Look Out Loud" | `index.html` |
 | The 34 sentences and 46 questions | `sentences.js` |
-| Practice before every session, 12 answers, 10 must be right, and a near look must shrink the pupil 8% more than a far look | top of `learn.js` |
+| Practice before every session, 12 answers or 24 if it's close, and how clearly near and far must differ | top of `learn.js` |
 | 90% sure before offering a sentence | top of `guesser.js` |
 | Stops for help after 3 unreadable answers in a row | top of `conversation.js` |
 | An answer is thrown out if the light changes by 12% | top of `camera.js` |

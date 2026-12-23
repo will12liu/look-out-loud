@@ -1,4 +1,4 @@
-// node tests/browser.js camera|breaks|refuse|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|breaks|refuse|close|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, refuse: { shrink: 0 }, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, refuse: { shrink: 0 }, close: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -71,7 +71,13 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       await see("Pupil is clear", 40);
       check(await page.evaluate(() => document.querySelectorAll(".checks .ok").length >= 3), "aiming screen finds the eye");
       await snap("aim");
-      if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; PRACTICE.NEEDED = 5; });   // to save time
+      if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; });   // to save time
+      if (name === "close") await page.evaluate(() => {      // a close call, then a refusal, three times
+        PRACTICE.EACH = 1;
+        const real = learnEye;
+        window.SIZES_SEEN = [];
+        learnEye = (rows, ...rest) => { SIZES_SEEN.push(rows.length); return { ...real(rows, ...rest), works: false, more: rows.length === 2 }; };
+      });
       await press("learn");
       await page.waitForTimeout(9000);
       await snap("practice");
@@ -79,7 +85,13 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       const result = await page.innerText(".fill");
       await snap("learned");
       console.log("     " + result.replace(/\s+/g, " "));
-      if (name === "refuse") {
+      if (name === "close") {
+        check((await page.evaluate(() => SIZES_SEEN.join())) === "2,4", "a close call gets a second round, and the first answers are kept");
+        check((await texts()).some(t => t.startsWith("Almost clear")), "and it says so out loud");
+        for (let i = 0; i < 2; i++) { await press("aim"); await press("learn"); await see("Practice 1 of 2", 5); await page.waitForSelector(".fill .huge", { timeout: 80000 }); }
+        await snap("third");
+        check((await page.innerText(".fill")).includes("third try") && !(await page.locator("[data-do=aim]").count()), "stops offering practice after three refusals");
+      } else if (name === "refuse") {
         check(result.includes("can't read"), "refuses an eye whose pupil doesn't shrink");
         check(!(await page.locator("[data-do=begin]").count()), "and offers no way to start asking");
       } else {

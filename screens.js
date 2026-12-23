@@ -49,8 +49,8 @@ const SCREENS = {
     <p>Every eye is different, so the app learns this one before it asks anything.</p><div class="push"></div>` + buttons(["aim", "Stop"])],
 
   learned: v => v.works
-    ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye.</div><p>It got ${v.right} of ${v.of} practice answers right, each one hidden while it learned from the rest. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
-    : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't read this eye yet.</div><p>${v.right < v.needed ? `It got ${v.right} of ${v.of} right and needs ${v.needed}.` : "Looking near barely changed the pupil."} Check for glare on the pupil, make sure the dot is 15 cm away, and try again. It won't ask questions until this works.</p></div>` + buttons(["save", "Save numbers"], ["aim", "Try again", true])],
+    ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye.</div><p>It could tell near from far in ${v.right} of ${v.of} practice answers, before learning anything about this person. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
+    : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't read this eye yet.</div><p>The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you found a problem with the setup, reload the page to start again." : "Check for glare on the pupil, make sure the dot is 15 cm away, and try again. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
 };
 
 class Screen {

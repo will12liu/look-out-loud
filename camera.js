@@ -135,13 +135,15 @@ class CameraEye {
   health() {
     // Raw readings over 5 seconds, so one blink or a slow phone isn't taken for glare.
     const recent = this.tracker.found.filter(f => f.t > now() - 5);
+    const last = recent.filter(f => f.m && f.t > now() - 1).pop();      // so a blink doesn't look like a lost eye
+    const width = last ? Math.round(2 * last.m.eye[2]) : 0;
     return {
-      found: !!this.eye,
-      width: this.eye ? Math.round(2 * this.eye.eye[2]) : 0,
+      found: !!last,
+      width,
       enough: recent.length >= 10,
       clear: recent.length >= 10 && recent.filter(f => f.m).length / recent.length > 0.75,
       speed: this.times.length / 2,
-      facts: `${this.video.videoWidth} x ${this.video.videoHeight}, ${this.crop === 1 ? "camera zoom" : "no camera zoom"}, iris ${this.eye ? Math.round(2 * this.eye.eye[2]) : 0} pixels, ${Math.round(this.times.length / 2)} pictures a second. ${this.lens}${this.modelError ? `. Model error: ${this.modelError}` : ""}`,
+      facts: `${this.video.videoWidth} x ${this.video.videoHeight}, ${this.crop === 1 ? "camera zoom" : "no camera zoom"}, iris ${width} pixels, ${Math.round(this.times.length / 2)} pictures a second. ${this.lens}${this.modelError ? `. Model error: ${this.modelError}` : ""}`,
     };
   }
 
@@ -323,11 +325,14 @@ class LiveApp {
     this.tapped();
     if (this.talk) { this.talk.stop(); this.talk = null; }
     const { eye } = this, mine = this.learning = {};
-    const todo = [];
-    for (let i = 0; i < PRACTICE.EACH; i++) todo.push(1, 0);
-    todo.sort(() => Math.random() - 0.5);
-    const of = todo.length, rows = [], labels = [], traces = [];
-    let missed = 0;
+    const todo = [], rows = [], labels = [], traces = [];
+    let missed = 0, of = 0, result = null;
+    const addRound = () => {
+      for (let i = 0; i < PRACTICE.EACH; i++) todo.push(1, 0);
+      todo.sort(() => Math.random() - 0.5);
+      of += todo.length;
+    };
+    addRound();
     try {
       while (todo.length) {
         const yes = todo.shift();
@@ -335,16 +340,25 @@ class LiveApp {
         this.screen.show("practice", { text, done: rows.length, of });
         const { row, trace } = await eye.example(text);
         if (mine !== this.learning) return;
-        if (row) { rows.push(row); labels.push(yes); traces.push(trace); continue; }
+        if (row) {
+          rows.push(row); labels.push(yes); traces.push(trace);
+          if (todo.length) continue;
+          result = learnEye(rows, labels, predict);
+          if (!result.more) break;
+          addRound();
+          this.screen.show("practice", { text: "Almost clear. A few more, to be sure.", done: rows.length, of });
+          await eye.unlessDropped(this.voice.say("Almost clear. Let's do a few more, to be sure."));
+          continue;
+        }
         todo.push(yes);                                     // blinks or a light change: try this one again later
         if (++missed === 5) return this.aim("Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.");
       }
     } catch (e) { if (e !== CHANGED) throw e; return; }
     this.learning = false;
-    const result = learnEye(rows, labels, predict);
-    this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of };
+    this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
+    if (!result.works) this.refused = (this.refused || 0) + 1;
     eye.model = result.works ? result.model : null;
-    this.screen.show("learned", result);
+    this.screen.show("learned", { ...result, last: this.refused >= PRACTICE.TRIES });
   }
 
   async begin() {
