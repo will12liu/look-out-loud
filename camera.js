@@ -4,7 +4,11 @@ const REST_SECONDS = 6;     // looking far before each answer, same as the train
 const LOW_TONE = 500;       // the answer was read, relax
 const ANSWER_TONE = 1150;   // answer now
 const ZOOM = 2;
-const NEEDED_WIDTH = 80;    // the iris must be this many pixels wide
+const NEEDED_WIDTH = 45;    // the iris must be this many pixels wide
+// On a computer, the iPhone can be the camera (Apple calls it Continuity Camera).
+// The computer's screen shows the questions and is also the far thing to look at.
+const COMPUTER = matchMedia("(pointer: fine) and (min-width: 900px)").matches;
+const FAR = COMPUTER ? "screen" : "wall";
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
@@ -14,8 +18,8 @@ const CHANGED = new Error("paused or stopped while waiting");
 const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then go on.";
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
-const FIND_EYE = "I can't see an eye. Point the back camera at one eye, about 35 centimeters away.";
-const SLEEPY = "This phone may lock itself. In Settings, set Auto-Lock to Never.";
+const FIND_EYE = `I can't see an eye. Point the back camera at one eye, about ${COMPUTER ? 25 : 35} centimeters away.`;
+const SLEEPY = COMPUTER ? "This computer may go to sleep. Keep it awake." : "This phone may lock itself. In Settings, set Auto-Lock to Never.";
 // The same reasons, for someone alone who only hears them.
 const OUT_LOUD = {
   [SOUND_STOPPED]: "The sound stopped.",
@@ -47,11 +51,20 @@ class CameraEye {
   async open() {
     if (!navigator.mediaDevices) throw new Error("Browsers only allow the camera on https pages.");
     const size = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
-    const get = size => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...size } });
+    const get = (size, which = { facingMode: { ideal: "environment" } }) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...which, ...size } });
     this.stream = await get(size).catch(e => {
       if (e.name === "NotAllowedError" || e.name === "NotFoundError") throw e;
       return get({ width: { ideal: 1920 }, height: { ideal: 1080 } });      // some cameras refuse 4K
     });
+    if (COMPUTER) {
+      // Their names are only known once the camera is allowed. Then switch to the iPhone, or the one picked last time.
+      this.cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+      const wanted = this.cameras.find(d => d.label === localStorage.camera) || this.cameras.find(d => /iphone/i.test(d.label) && !/desk view/i.test(d.label));
+      if (wanted && wanted.label !== this.stream.getVideoTracks()[0].label) {
+        this.stream.getTracks().forEach(t => t.stop());
+        this.stream = await get(size, { deviceId: { exact: wanted.deviceId } });
+      }
+    }
     // Use the camera's own zoom if the browser has it. If not, crop the picture.
     this.crop = ZOOM;
     const track = this.stream.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
@@ -61,7 +74,7 @@ class CameraEye {
       await Promise.race([zoomed, wait(3)]);           // or never answer it
     }
     this.lens = `${track.label || "unknown camera"}${can.focusDistance ? `, focus from ${can.focusDistance.min} m` : ""}`;
-    track.addEventListener("ended", () => { if (this.running) this.onLost("The camera was stopped by the phone. Start it again."); });
+    track.addEventListener("ended", () => { if (this.running) this.onLost("The camera stopped. Start it again."); });
     this.video = $("video");
     this.video.srcObject = this.stream;
     await Promise.race([this.video.play().catch(() => {}), wait(3)]);     // if it didn't start, loop() tries again
@@ -293,6 +306,7 @@ class LiveApp {
       camera: () => this.startCamera(),
       aim: () => { this.alone = !!this.solo && this.screen.name === "learned"; this.aim(); },
       learn: () => this.learn(),
+      cameras: () => this.restartCamera(),
       begin: () => this.ready(),
       restart: () => this.ready(),
       pause: () => this.pause(),
@@ -309,7 +323,7 @@ class LiveApp {
     });
   }
 
-  open() { this.close(); this.screen.show("intro", { alone: this.solo }); }
+  open() { this.close(); this.screen.show("intro", { alone: this.solo ?? COMPUTER, computer: COMPUTER }); }
   close() {
     if (this.talk) this.talk.stop();
     if (this.eye) this.eye.close();
@@ -344,7 +358,7 @@ class LiveApp {
     this.starting = true;
     this.stops = 0;
     this.warned = false;
-    if (this.alone) this.speak("Starting. If the phone asks, allow the camera. Then put it on the stand, with the back camera facing one eye.");
+    if (this.alone) this.speak("Starting. If it asks, allow the camera. Then put the phone on the stand, with the back camera facing one eye.");
     const still = setInterval(() => { if (this.alone && !this.speaking && location.hash === "#camera") this.speak("Still starting. Please wait."); }, 10000);
     const eye = new CameraEye(this.voice);
     eye.keepAwake();                    // right after the tap, before the camera question
@@ -356,7 +370,7 @@ class LiveApp {
       await eye.open();
     } catch (e) {
       eye.close();
-      const why = e.name === "NotAllowedError" ? "The camera is blocked. In Safari, tap the button at the left of the address bar. Tap Website Settings, then Camera, then Allow. Then reload this page." : ["NotFoundError", "OverconstrainedError"].includes(e.name) ? "No camera found. Open this page on a phone, or go back to the demo." : `The camera didn't start. ${e.message}`;
+      const why = e.name === "NotAllowedError" ? `The camera is blocked. ${COMPUTER ? "Click the button at the left of the address bar and allow the camera." : "In Safari, tap the button at the left of the address bar. Tap Website Settings, then Camera, then Allow."} Then reload this page.` : ["NotFoundError", "OverconstrainedError"].includes(e.name) ? "No camera found. Open this page on a phone, or go back to the demo." : `The camera didn't start. ${e.message}`;
       if (location.hash !== "#camera") return;
       problem(why);
       if (this.alone) this.tell(why);
@@ -381,11 +395,11 @@ class LiveApp {
       ];
       if (this.alone) {
         if (!this.voice.canPlay()) this.voice.wake();
-        const more = [[this.voice.canPlay(), "", "The sound stopped. Tap the phone's screen."], [eye.tracker.network, "", "The eye model didn't load. Reload the page."], [!eye.sleepy || this.warned, "", SLEEPY]];
+        const more = [[this.voice.canPlay(), "", "The sound stopped. Tap the screen."], [eye.tracker.network, "", "The eye model didn't load. Reload the page."], [!eye.sleepy || this.warned, "", SLEEPY]];
         this.guide(t, [...more, ...checks].find(([ok]) => !ok));
       }
       if (eye.sleepy) checks.push([false, "", SLEEPY]);
-      if (h.speed < 8) checks.push([false, "", "This phone is running slowly, so answers may be less reliable."]);
+      if (h.speed < 8) checks.push([false, "", "It is running slowly, so answers may be less reliable."]);
       if (!eye.tracker.network) checks.push([false, "", "The eye model didn't load, so a weaker method is in use. Close this tab and open it again."]);
       screen.find("facts").textContent = h.facts;
       const html = checks.map(([ok, good, bad]) => `<div class="${ok ? "ok" : ""}">${ok ? good : bad}</div>`).join("");
@@ -409,11 +423,30 @@ class LiveApp {
     this.repeats = same ? this.repeats + 1 : 0;
     this.guided = text;
     if (text === SLEEPY) this.warned = true;
-    this.speak(text || (this.eye.model ? "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
+    this.speak(text || (this.eye.model ? `I can see your pupil. Look at the ${FAR}. After each high tone, look at the dot for yes, or keep looking at the ${FAR} for no. Questions start now.` : `I can see your pupil. Keep your head still and look at the ${FAR}. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.`)).then(heard => {
       this.guidedAt = now();
       // Only if they heard it, and the eye didn't get lost while it was talking.
       if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.eye.model ? this.begin() : this.learn();
     });
+  }
+
+  // On a computer: a list of its cameras.
+  showCameras() {
+    const { cameras, stream } = this.eye, list = this.screen.find("cameras");
+    if (!cameras || !cameras.length) return;
+    const using = stream.getVideoTracks()[0].label;
+    list.innerHTML = cameras.map(d => `<option${d.label === using ? " selected" : ""}>${safe(d.label)}</option>`).join("");
+    list.closest(".cameras").hidden = false;
+    this.screen.find("no-iphone").hidden = cameras.some(d => /iphone/i.test(d.label));
+    list.onchange = () => { localStorage.camera = list.value; this.restartCamera(); };
+  }
+
+  // Looks for cameras again, or changes to the one just picked.
+  restartCamera() {
+    const { alone } = this;
+    this.solo = alone;
+    this.open();
+    this.startCamera();
   }
 
   aim(note) {
@@ -421,6 +454,7 @@ class LiveApp {
     this.guiding = this.guided = null;
     this.guidedAt = now();
     this.screen.show("aim", { learned: !!(this.talk || this.eye.model), note });
+    this.showCameras();
   }
 
   // Practice can't go on. Someone alone hears why, and guide() starts it again when all is well.
@@ -447,7 +481,7 @@ class LiveApp {
     try {
       while (todo.length) {
         const yes = todo.shift();
-        const text = yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
+        const text = yes ? "At the tone, look at the dot." : `At the tone, keep looking at the ${FAR}.`;
         this.screen.show("practice", { text, done: rows.length, of });
         const { row, trace } = await eye.example(unread + text);
         if (mine !== this.learning) return;

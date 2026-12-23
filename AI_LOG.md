@@ -8,6 +8,7 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | ONNX Runtime Web 1.31.1 (Microsoft, MIT license) | Runs the pupil-finding network in the browser | `engine/ort*` |
 | Dec 22 to 23, 2026 | Claude (Anthropic) | Wrote `engine/pupil.js` and the code that drew the eyes and trained `engine/eye_model.onnx` | The network was trained on drawn eyes and 585 real photos (next row). Its layout follows U-Net (Ronneberger et al. 2015) |
 | Dec 23, 2026 | 296 clinic photos by Kwang-Keun Oh (doi 10.5281/zenodo.4381080, CC BY 4.0) and 289 iPhone photos from MIREIS by MyaMashudi (doi 10.5281/zenodo.15735333, CC BY 4.0) | Training the eye model | The photos are not in this repo. A program Claude wrote fitted the pupils in the clinic photos, and Claude agents marked the iPhone photos. No person has checked the marks |
+| Dec 23, 2026 | 178 more photos from the same two sets by Kwang-Keun Oh and MyaMashudi (CC BY 4.0) | Tuning (125 photos: 81 iPhone, 44 clinic) and the final test (53 iPhone photos of 15 people) | Not used for training. Marked by AI (Claude agents, or a program Claude wrote for the clinic photos), not in this repo |
 | Dec 22 to 23, 2026 | PyTorch 2.16.0 | Training the eye model and saving it as ONNX | Not part of the app |
 | Dec 23, 2026 | Public video of an amber eye, J Clin Med 2023, PMC10004418, video S1 (CC BY) | Checking the eye model on a light eye | Not in this repo |
 | Dec 23, 2026 | Claude subagents | Reviewing the app for bugs, clarity, accessibility and licences, and testing it on WebKit and against made-up iPhone problems | |
@@ -15,6 +16,7 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | Playwright (Microsoft, Apache 2.0) | Running the tests | Not part of the app |
 | Dec 23, 2026 | Public resting-pupil recordings: APURE, La Rosa et al. (doi 10.5281/zenodo.10497437, CC BY 4.0), 20 people, and OpenNeuro ds008302 (CC0), 112 people | Training the starter model in `learn.js` | We slowed them to 15 readings a second, scaled them and added simulated near looks. The recordings are not in this repo |
 | Dec 23, 2026 | Claude (Anthropic) | The starter model and the practice scoring in `learn.js` | |
+| Dec 23, 2026 | Claude (Anthropic), Claude Code | Wrote the computer version of the camera page, after our first iPhone try: the iPhone as the Mac's camera, and the questions on the Mac's screen | `camera.js`, `screens.js`, `style.css`, `tests/` |
 | Dec 22 to 23, 2026 | Claude (Anthropic) | First version of every file in `training/` | The team chose to train our own model |
 | Dec 22 to 23, 2026 | Claude agents | Pupil circles on video frames and on photos of 15 people, used to score the eye model | No person has checked them |
 | Dec 22 to 23, 2026 | OpenCV (Apache 2.0), NumPy, SciPy and scikit-learn (BSD), Matplotlib (its own BSD-style license) | Reading video, math, training the yes/no model, charts | Only in `training/` and in experiments |
@@ -31,4 +33,4 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | MediaPipe Face Landmarker (Google, Apache 2.0) | Finding the eyes in photos and test videos | Not used in the app |
 | Dec 23, 2026 | Blender, and SyntheticEyes by Harshit Aryan and Aryan Kalra (MIT), which includes the Google GNM head (Apache 2.0), MakeHuman skins (CC0) and pore detail from "Infinite, 3D Head Scan" by Lee Perry-Smith, www.triplegangers.com (CC BY 3.0) | 3D eyes for training experiments | No clear gain, so the model in the app doesn't use them |
 
-Papers we used: U-Net (Ronneberger et al. 2015) for the network's layout, with the code written from scratch. Lorenzo Villalobos et al. 2021 for the near look and for 10% as a useful cutoff.
+Papers we used: U-Net (Ronneberger et al. 2015) for the network's layout, Claude wrote the code. Mathôt et al. 2016, who let people write with their pupils. Lorenzo Villalobos et al. 2021 for the near look and for 10% as a useful cutoff.

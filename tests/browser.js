@@ -1,4 +1,4 @@
-// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|computer|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, computer: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -19,7 +19,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
   }).listen(0);
   const address = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: name === "demo" ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: ["demo", "computer"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack));
   page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|404/.test(m.text() + m.location().url)) errors.push(m.text()); });
@@ -38,7 +38,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         const t = document.getElementById("heard").textContent, q = QUESTIONS.find(q => q.ask === t);
         return q ? fits(q, SENTENCES.find(s => s.say.startsWith("I'm cold"))) : t.startsWith("Should I say: I'm cold") || t === "Should I say it now?";
       });
-      await page.click(yes ? "#near" : "#far");
+      await page.click(yes ? "#near" : "#far", { position: { x: 60, y: 50 } });      // the eye covers the middle of the wall
       if (i === 2) { await page.waitForTimeout(700); await snap("middle"); }
       await page.waitForFunction(() => document.querySelector(".huge") || !document.getElementById("near").disabled);
     }
@@ -72,6 +72,29 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       await see("Pupil is clear", 40);
       check(await page.evaluate(() => document.querySelectorAll(".checks .ok").length >= 3), "aiming screen finds the eye");
       await snap("aim");
+      if (name === "computer") {
+        check(await page.inputValue("#cameras") === "My iPhone Camera", "picks the iPhone by itself");
+        await page.evaluate(() => { PRACTICE.EACH = 3; });
+        await see("Practice 1 of 6", 40);
+        check(true, "starts practice by itself");
+        await page.waitForTimeout(8000);
+        await snap("practice");
+        await page.waitForSelector("[data-do=begin]", { timeout: 120000 });
+        await press("begin");
+        await see("Is it about your breathing?", 40);
+        await snap("question");
+        const colors = new Set();                       // the screen must not get brighter: light shrinks the pupil too
+        for (let i = 0; i < 1000 && !(await page.locator("[data-do=again]").count()); i++) {
+          colors.add(await page.evaluate(() => getComputedStyle(document.querySelector("#live .screen")).backgroundColor));
+          if (await page.locator(".three").count() && !colors.has("seen")) { colors.add("seen"); await snap("check"); }
+          await page.waitForTimeout(250);
+        }
+        colors.delete("seen");
+        check((await page.innerText(".huge")).startsWith("I'm cold"), "finds the sentence");
+        check(colors.size === 1, "the screen keeps one background the whole time");
+        check(errors.length === 0, `no errors on the page ${errors[0] || ""}`);
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
       if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; });   // to save time
       if (name === "alone") {
         await see("Practice 1 of 12", 30);

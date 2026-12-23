@@ -9,10 +9,10 @@
 
   const mind = text => {                       // what this patient would answer
     if (/look at the dot/.test(text)) return true;
-    if (/looking at the wall/.test(text)) return false;
+    if (/looking at the (wall|screen)/.test(text)) return false;
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
     if (text === "Should I say it now?") return window.OFFERED.startsWith(plan.target);
-    if (text === "Do you want a different sentence?") return !window.OFFERED.startsWith(plan.target);
+    if (text === "Did I get it wrong?") return !window.OFFERED.startsWith(plan.target);
     const q = QUESTIONS.find(q => q.ask === text);
     return q ? fits(q, SENTENCES.find(s => s.say.startsWith(plan.target))) : null;
   };
@@ -58,8 +58,13 @@
     }
   };
   draw(); setInterval(() => { if (!window.FREEZE) draw(); }, 1000 / 15);
-  MediaDevices.prototype.getUserMedia = async () => {
+  // Two cameras, like a Mac with an iPhone next to it.
+  const cameras = plan.computer ? ["FaceTime HD Camera", "My iPhone Desk View Camera", "My iPhone Camera"] : [];
+  MediaDevices.prototype.enumerateDevices = async () => cameras.map((label, i) => ({ kind: "videoinput", label, deviceId: String(i) }));
+  MediaDevices.prototype.getUserMedia = async ({ video }) => {
     if (plan.noCamera) throw new DOMException("no", "NotAllowedError");
-    return c.captureStream(15);
+    const stream = c.captureStream(15), id = video.deviceId ? Number(video.deviceId.exact) : 0;
+    if (plan.computer) Object.defineProperty(stream.getVideoTracks()[0], "label", { value: cameras[id] });
+    return stream;
   };
 })();

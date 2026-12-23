@@ -10,56 +10,71 @@
 </head>
 <body>
 
-<!-- The demo anyone can try: you control a drawn eye. -->
+<!-- The demo anyone can try: you answer for one big drawn eye. -->
 <div id="demo">
   <main>
     <header><strong>Look Out Loud</strong><a href="#camera">Camera prototype</a></header>
-    <h1>You can't speak or move. Answer with your pupil.</h1>
-    <p>For people who can't blink or move their eyes reliably, but can still change focus. Pick a thought, then answer the phone's yes or no questions. It reads the size of the pupil, not where you look.</p>
-    <div class="pick">
-      <div><label for="thought">What you are thinking</label><select id="thought"></select></div>
-      <button id="auto" class="line">Answer for me</button>
+    <div class="intro">
+      <h1>You can't speak or move. Answer with your pupil.</h1>
+      <p>For people who are awake but can't speak, blink or move their eyes reliably.<br> A phone reads the size of the pupil, not where you look.<span> Looking near shrinks it. Looking far leaves it wide.</span></p>
     </div>
-    <div class="heard"><span id="heard-lead">You hear</span><strong id="heard" aria-live="polite"></strong></div>
-    <svg id="scene" class="far" viewBox="0 0 640 74" role="img" aria-label="From the side: an eye, a dot 15 cm away, and a wall far away.">
-      <path class="to-far" d="M52 40L594 20"/><path class="to-near" d="M52 40L186 52"/>
-      <path d="M14 40Q32 18 52 40Q32 62 14 40Z" fill="#fff" stroke="currentColor" stroke-width="3"/><circle cx="40" cy="40" r="7" fill="currentColor"/>
-      <circle cx="190" cy="52" r="8" fill="currentColor"/><text x="206" y="66">near dot: yes</text>
-      <path d="M600 4V70" stroke="currentColor" stroke-width="8"/><text x="586" y="58" text-anchor="end">far wall: no</text>
-    </svg>
-    <svg id="drawn-eye" viewBox="0 -14 640 304" role="img" aria-label="Your eye. The pupil shrinks when you look at the near dot.">
-      <defs><clipPath id="lid"><path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172C520 244 420 276 318 274C200 272 100 226 30 158Z"/></clipPath></defs>
-      <path d="M18 128C120 14 236 -6 334 0C462 6 566 72 630 160" fill="none" stroke="#a9660f" stroke-width="10" stroke-linecap="round"/>
-      <g clip-path="url(#lid)">
-        <rect width="640" height="290" fill="#fffaf2"/>
-        <g transform="translate(322 146)">
-          <circle r="122" fill="#341b0e"/><circle r="114" fill="#6b3d20"/>
-          <circle r="88" fill="none" stroke="#8d5630" stroke-width="44" stroke-dasharray="5 9"/>
-          <circle r="70" fill="none" stroke="#b0733f" stroke-width="16" stroke-dasharray="3 8"/>
-          <circle id="drawn-pupil" r="52" fill="#0c0806"/>
-          <rect x="-52" y="-66" width="22" height="40" rx="4" fill="#fff"/><circle cx="44" cy="48" r="8" fill="#fff" opacity=".6"/>
+    <div class="talk">
+      <div class="pick">
+        <label for="thought">You want to say</label><button id="auto">Answer for me</button>
+        <select id="thought"></select>
+      </div>
+      <div class="heard">
+        <span id="heard-lead">The phone asks</span><strong id="heard" aria-live="polite"></strong>
+        <p id="eye-note" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <!-- Back to front: the far wall, the eye, the near dot. The class says where the eye is focused.
+         A second way of answering can swap the two buttons, and move #iris. -->
+    <div id="scene" class="far">
+      <button id="far"><strong>No</strong><span>Look at the far wall</span></button>
+      <svg id="drawn-eye" viewBox="0 0 1000 540" role="img" aria-label="Your eye. The pupil shrinks when you look at the near dot.">
+        <defs><clipPath id="lids"><path d="M70 312C220 124 380 72 520 72C690 76 840 150 930 278C800 412 650 466 500 464C330 460 180 412 70 312Z"/></clipPath></defs>
+        <path class="skin" d="M8 324C150 74 350 0 522 2C730 6 900 118 992 276C860 470 680 540 500 538C300 536 120 456 8 324Z" fill="#a8683c"/>
+        <path d="M60 268C190 100 360 34 522 36C700 40 850 118 944 238" fill="none" stroke="#6d3c1f" stroke-width="7" stroke-linecap="round"/>
+        <path d="M250 484C400 520 610 524 770 454" fill="none" stroke="#8a5230" stroke-width="6" stroke-linecap="round"/>
+        <g clip-path="url(#lids)">
+          <rect width="1000" height="540" fill="#fff8ec"/>
+          <path d="M930 278C870 340 790 390 700 425C800 370 830 270 800 165C850 190 900 230 930 278ZM70 312C130 366 220 410 310 436C220 380 190 290 215 200C160 230 110 266 70 312Z" fill="#f0dfca"/>
+          <path d="M70 312C100 276 130 262 158 268C172 292 160 330 132 352Z" fill="#dc9078"/>
+          <g id="iris" transform="translate(508 262)">
+            <circle r="205" fill="#2a1409"/><circle r="194" fill="#8a4a1c"/>
+            <path id="fibers-dark" class="fibers" stroke="#4c2409" stroke-width="5"/>
+            <path id="fibers-light" class="fibers" stroke="#d08a3e" stroke-width="3"/>
+            <g id="iris-inner"><path id="fibers-inner" class="fibers" stroke="#f0b75c" stroke-width="3.5"/></g>
+            <circle r="198" fill="none" stroke="#2a1409" stroke-width="14" opacity=".7"/>
+            <circle id="drawn-pupil" r="94" fill="#0b0705"/>
+            <circle id="wide-ring" r="94" fill="none" stroke="#ffe39a" stroke-width="5" stroke-dasharray="10 9"/>
+          </g>
+          <path d="M70 312C220 124 380 72 520 72C690 76 840 150 930 278L930 320C840 210 690 132 520 126C380 124 220 190 70 350Z" fill="#2a1409" opacity=".28"/>
+          <path d="M400 226Q400 184 434 162L468 152Q444 182 446 216Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><circle cx="420" cy="268" r="11" fill="#fff"/>
+          <path d="M618 372Q650 342 660 304" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity=".7"/>
         </g>
-        <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172L612 200C540 110 440 52 326 50C236 48 128 78 30 190Z" fill="#17130f" opacity=".2"/>
-      </g>
-      <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172" fill="none" stroke="#17130f" stroke-width="11" stroke-linecap="round"/>
-      <path d="M30 158C100 226 200 272 318 274C420 276 520 244 612 172" fill="none" stroke="#17130f" stroke-width="4"/>
-    </svg>
-    <p id="eye-note" aria-live="polite"></p>
-    <div class="answers">
-      <button id="near" class="dark"><strong>Look at the near dot</strong><span>Yes, the pupil shrinks</span></button>
-      <button id="far"><strong>Keep looking at the wall</strong><span>No, the pupil stays wide</span></button>
-    </div>
-    <div class="ticks">
-      <label><input id="misread" type="checkbox"> Make the camera misread the third answer, and watch it recover</label>
-      <label><input id="sound" type="checkbox"> Read the questions out loud too</label>
+        <path d="M70 312C180 412 330 460 500 464C650 466 800 412 930 278" fill="none" stroke="#e0a184" stroke-width="13"/>
+        <path d="M62 318C210 112 376 58 520 58C700 62 850 138 950 286C840 166 690 92 520 88C380 88 226 142 62 318Z" fill="#17130f"/>
+        <path id="lashes" fill="#17130f"/>
+      </svg>
+      <button id="near"><strong>Yes</strong><span>Look at the near dot</span></button>
     </div>
   </main>
   <section aria-label="What the caregiver sees">
     <h2>What the caregiver sees</h2>
     <div class="phone"><div id="demo-screen" class="screen"></div></div>
-    <p>Simulated eye, sped up. A real answer takes about 12 seconds. The camera version is a prototype: it hasn't run on an iPhone or been answered by a real person yet.</p>
+    <p>Simulated eye, sped up. A real answer takes about 12 seconds. The camera version is a prototype: no real person has answered a question with it yet.</p>
   </section>
+  <div class="ticks">
+    <label><input id="misread" type="checkbox"> Make the camera misread the third answer</label>
+    <label><input id="sound" type="checkbox"> Read the questions out loud</label>
+    <button id="to-list"></button>
+  </div>
 </div>
+
+<section id="narrowing" aria-label="All 34 sentences"></section>
 
 <!-- The real thing: the whole page is the caregiver's screen. -->
 <div id="live" hidden><div id="live-screen" class="screen"></div></div>
@@ -72,7 +87,9 @@
 <script src="learn.js"></script>
 <script src="voice.js"></script>
 <script src="screens.js"></script>
+<script src="narrowing.js"></script>
 <script src="conversation.js"></script>
+<script src="eye.js"></script>
 <script src="demo.js"></script>
 <script src="camera.js"></script>
 <script src="main.js"></script>
