@@ -12,6 +12,9 @@ const speaker = `<svg viewBox="0 0 48 48" aria-hidden="true" width="56"><path d=
 
 const NEAR_STEPS = `<li class="near-only">Tape a small dot to a stick. Fix it 15 cm (6 inches) from that eye, just above the camera's view.</li>
       <li class="near-only">Pick a spot on the far wall. They should see it just above the dot.</li>`;
+// Ways of answering that failed three times can't be picked. v.over lists them.
+const used = (v, value) => (v.over || []).includes(value) || (value === "auto" && TRY_FIRST.every(s => (v.over || []).includes(s)));
+const choice = v => [v.choice, "pupil", "auto", "gaze", "blink"].find(c => c && !used(v, c));
 const how = v => v.live && v.how ? `<p class="how">${safe(v.how)}</p>` : "";
 const failed = (v, title, why, retry) => ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">${title}</div><p>${why} ${v.last ? "That was the third try. Another way of answering may suit them better." : retry}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["other", "Try another way", true] : ["aim", "Try again", true])];
 
@@ -43,7 +46,7 @@ const SCREENS = {
       ["gaze", "Look up for yes, down for no"],
       ["blink", "Close the eyes for one second"],
       ["pupil", "Look near or far. For someone who can't move their eyes or lids"],
-    ].map(([value, text]) => `<label class="alone"><input type="radio" name="signal" value="${value}"${value === (v.choice || "pupil") ? " checked" : ""}> ${text}</label>`).join("")}</fieldset>
+    ].map(([value, text]) => `<label class="alone"><input type="radio" name="signal" value="${value}"${value === choice(v) ? " checked" : ""}${used(v, value) ? " disabled" : ""}> ${text}${used(v, value) ? ". Didn't work in 3 tries" : ""}</label>`).join("")}</fieldset>
     <ol class="steps">
       <li>Put the phone on a stand, 35 cm (14 inches) from one eye. Point the back camera at that eye. Keep the phone just below eye level<span class="near-only">, so they can see the wall over it</span>.</li>
       ${NEAR_STEPS}
@@ -54,7 +57,7 @@ const SCREENS = {
       <li class="open-only blink-only">Tell them: <b>the phone says yes, then no. Close your eyes for one second at the one you mean.</b></li>
       <li>Tell them it will offer to stop every 10 questions.</li></ol>
     <p>No pictures are saved or sent anywhere. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
-    <p data-problem role="alert"></p><div class="push"></div>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])],
+    <p data-problem role="alert"></p><div class="push"></div>` + buttons(["demo", "Back to demo"], ...(choice(v) ? [["camera", "Start camera", true]] : []))],
 
   aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">Put their eye in the middle</div>${v.note ? `<p>${safe(v.note)}</p>` : ""}${v.turned ? "<p>If the phone was moved or turned, tap Practice again. Upside down, it would swap yes and no.</p>" : ""}<div class="checks" data-checks role="status"></div><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas><p class="tiny" data-facts></p><div class="push"></div>` +
     buttons(...(v.learned ? [["learn", "Practice again"], ["resume", "Continue", true]] : [["learn", "Start practice", true]]))],
@@ -62,7 +65,7 @@ const SCREENS = {
   practice: v => ["", statusLine("Set up", "3 of 3") + ask("Saying out loud", v.text) + graph +
     `<p>Practice ${v.done + 1} of ${v.of}</p><div class="dots">${Array.from({ length: v.of }, (_, i) => `<i${i < v.done ? ' class="done"' : ""}></i>`).join("")}</div>
     ${v.how ? `<p class="how">${safe(v.how)}</p>` : ""}
-    <p>Every eye is different, so the app learns this one before it asks anything.</p><div class="push"></div>` + buttons(["aim", "Stop"])],
+    <p>Every eye is different, so the app checks that it can read this one before it asks anything.</p><div class="push"></div>` + buttons(["aim", "Stop"])],
 
   // Up and down. up and down are how far the eye usually went, in iris radiuses.
   learnedGaze: v => v.works
@@ -74,11 +77,11 @@ const SCREENS = {
     : failed(v, "It can't read this eye closing yet.", v.backwards ? "Some answers came at the wrong word." : "Some closings were too short, too long or too late.", "They should close gently right after the word, count to one, and open again. It won't ask questions until this works."),
 
   // After trying the other two.
-  tryNear: v => ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">Try near and far next.</div><p>Looking up and down and closing the eyes didn't work well enough. The pupil also shrinks when someone looks at something near. That needs a dot and a wall:</p><ol class="steps">${NEAR_STEPS}</ol></div>` + buttons(["aim", "Try those again"], ["near", "I've set it up", true])],
+  tryNear: v => ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">Try near and far next.</div><p>Looking up and down and closing the eyes didn't work well enough. The pupil also shrinks when someone looks at something near. That needs a dot and a wall:</p><ol class="steps">${NEAR_STEPS}</ol></div>` + buttons(v.last ? ["demo", "Back to demo"] : ["aim", "Try those again"], ["near", "I've set it up", true])],
 
   learned: v => v.works
     ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye.</div><p>It could tell near from far in ${v.right} of ${v.of} practice answers, before learning anything about this person. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
-    : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't read this eye yet.</div><p>The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you found a problem with the setup, reload the page to start again." : "Check for glare on the pupil, make sure the dot is 15 cm away, and try again. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
+    : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't read this eye yet.</div><p>The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This way may not suit this person. If you found a problem with the setup, reload the page to start again." : "Check for glare on the pupil, make sure the dot is 15 cm away, and try again. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["other", "Try another way", true] : ["aim", "Try again", true])],
 };
 
 class Screen {

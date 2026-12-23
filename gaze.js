@@ -12,6 +12,7 @@ const PATCH_R = 16;                     // the iris radius in the small picture
 const PATCH = 160;                      // its width and height: 5 iris radiuses each way
 const MIDDLE = PATCH / 2;
 const LOOK_UP_DOWN = 1.5, LOOK_SIDE = 1.2;   // how far to search for the iris
+const LOOK_FAR = 2.2;                   // or this far all around, when an iris that can't be found means the eye is closed
 const HEAD_REACH = 1.0;                 // how far to search for the skin, from where it was in the last picture
 const HEAD_FAR = 3;                     // the head moved further than this: stop trusting it
 const FAINT = 8;                        // the iris edge must be at least this much darker than the white
@@ -53,15 +54,15 @@ function irisAt(gray, x, y, r) {
 }
 
 // Gives back {x, y, score}: how far the iris is from the middle, in pixels.
-// not is a spot to stay away from, when the first try turned out to be something else.
-function findIrisNear(gray, not = null) {
+// far searches a larger area. not is a spot to stay away from, when the first try turned out to be something else.
+function findIrisNear(gray, far = false, not = null) {
   let best = { score: -Infinity, x: 0, y: 0, r: PATCH_R };
   const tryAt = (x, y, r) => {
     if (not && Math.hypot(x - not.x, y - not.y) < PATCH_R) return;
     const score = irisAt(gray, MIDDLE + x, MIDDLE + y, r);
     if (score > best.score) best = { score, x, y, r };
   };
-  const up = LOOK_UP_DOWN * PATCH_R, side = LOOK_SIDE * PATCH_R;
+  const up = 2 * Math.round((far ? LOOK_FAR : LOOK_UP_DOWN) * PATCH_R / 2), side = 2 * Math.round((far ? LOOK_FAR : LOOK_SIDE) * PATCH_R / 2);
   for (let y = -up; y <= up; y += 2) for (let x = -side; x <= side; x += 2) for (const r of [PATCH_R - 1, PATCH_R + 1]) tryAt(x, y, r);
   const { x, y } = best;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (const r of [PATCH_R - 1, PATCH_R, PATCH_R + 1]) tryAt(x + dx, y + dy, r);
@@ -157,7 +158,8 @@ function findSkin(rest, small) {
 // ---- One answer ----
 
 class GazeTracker {
-  constructor() { this.home = null; this.rest = null; this.found = []; }
+  // far: search further for the iris, see LOOK_FAR.
+  constructor(far = false) { this.far = far; this.home = null; this.rest = null; this.found = []; }
 
   // eye is [x, y, radius] in camera pixels, while they rest. Everything is compared with this.
   // off is how far the eye already was from looking straight ahead, see offCenter.
@@ -168,8 +170,9 @@ class GazeTracker {
   offCenter() {
     if (!this.home || !this.found.length) return null;
     const first = this.found[0].t, last = this.found[this.found.length - 1].t;
-    const place = (from, to) => { const seen = this.found.filter(f => f.up !== null && f.t >= from && f.t <= to); return seen.length < 3 ? null : middleOf(seen.map(f => f.up)); };
-    const before = place(first, first + 1.5), after = place(last - 0.5, last);
+    const usual = seen => seen.length < 3 ? null : middleOf(seen.map(f => f.up));
+    const seen = this.found.filter(f => f.up !== null), before = usual(seen.filter(f => f.t <= first + 1.5));
+    const after = usual(seen.filter(f => f.t > last - 1.5).slice(-5));
     return before === null || after === null || last - first < 2 ? null : this.off + after - before;
   }
 
@@ -183,9 +186,9 @@ class GazeTracker {
   // network is the eye model from engine/. Without it, up and down still work, but less surely.
   async addPatch(rgba, seconds, network = null) {
     const home = this.home, gray = grayPatch(rgba), small = halve(gray);
-    let iris = findIrisNear(gray), real = iris.score > FAINT, share = null;
+    let iris = findIrisNear(gray, this.far), real = iris.score > FAINT, share = null;
     if (real && network && (share = await irisShare(network, rgba, iris)) < IRIS_SHARE) {
-      iris = findIrisNear(gray, iris);                // something else had stronger edges: try the next best spot
+      iris = findIrisNear(gray, this.far, iris);                // something else had stronger edges: try the next best spot
       real = iris.score > FAINT && (share = Math.max(share, await irisShare(network, rgba, iris))) >= IRIS_SHARE;
     }
     if (home !== this.home) return;                   // a new question started meanwhile

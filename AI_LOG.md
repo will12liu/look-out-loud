@@ -32,5 +32,8 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | Blender, and SyntheticEyes by Harshit Aryan and Aryan Kalra (MIT), which includes the Google GNM head (Apache 2.0), MakeHuman skins (CC0) and pore detail from "Infinite, 3D Head Scan" by Lee Perry-Smith, www.triplegangers.com (CC BY 3.0) | 3D eyes for training experiments | No clear gain, so the model in the app doesn't use them |
 | Dec 23, 2026 | Claude (Anthropic) | Wrote the up/down way of answering: `gaze.js`, `signals.js`, its screens, demo and tests | The team asked whether the app could follow where someone looks |
 | Dec 23, 2026 | Two published medical videos (CC BY, doi 10.3389/fneur.2017.00429 and doi 10.1007/s00415-023-12155-6) | Building and testing `gaze.js` on real eyes | Not in this repo. Claude marked where the eyes were looking |
+| Dec 23, 2026 | Claude (Anthropic) | Wrote answering by closing the eyes and "Find out for me": `blink.js`, and changes in `gaze.js`, `camera.js`, `screens.js`, `demo.js` and the tests | William asked for more work on the app. Claude suggested these two |
+| Dec 23, 2026 | Claude subagents | Marked where eyes looked and when they closed in the videos below, and reviewed the new code for bugs twice | No person has checked the marks |
+| Dec 23, 2026 | 16 more published articles with medical videos (all CC BY, listed at the end of `README.md`) | Tuning and testing `gaze.js` and `blink.js` on real eyes | Not in this repo |
 
 Papers we used: U-Net (Ronneberger et al. 2015) for the network's layout, with the code written from scratch. Lorenzo Villalobos et al. 2021 for the near look and for 10% as a useful cutoff.

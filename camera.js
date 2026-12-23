@@ -8,7 +8,7 @@ const NEEDED_WIDTH = 80;    // the iris must be this many pixels wide
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
 const STRAYED = "They weren't looking straight ahead before the tone.";
-const STRAY = 0.4;           // up/down: this far from straight ahead, in iris radiuses
+const STRAY = 0.25;          // up/down: this far from straight ahead, in iris radiuses
 const ASLEEP = "The eye was closed too long, or before the word. They may be falling asleep.";
 const NEAR_EDGE = 4;         // up/down and closing: this many iris radiuses around the eye must be in the picture
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
@@ -53,7 +53,7 @@ class CameraEye {
   }
 
   // signal is "pupil", "gaze" or "blink", see signals.js.
-  setSignal(signal) { this.signal = signal; this.words = SIGNALS[signal]; this.model = null; this.rest = null; this.gaze.setHome(null); }
+  setSignal(signal) { this.signal = signal; this.words = SIGNALS[signal]; this.model = null; this.rest = null; this.gaze.far = signal === "blink"; this.gaze.setHome(null); }
 
   // ---- The camera ----
 
@@ -250,8 +250,9 @@ class CameraEye {
   // Not for near/far: remember where the eye is while it rests.
   noteHome() {
     const seen = this.tracker.found.filter(f => f.m && f.t > now() - 1).map(f => f.m.eye), off = this.gaze.offCenter();
-    this.strayed = Math.abs(off || 0) > STRAY;       // for example, still looking up from the last answer
-    this.gaze.setHome(seen.length ? [0, 1, 2].map(i => middle(seen.map(eye => eye[i]))) : null, this.strayed ? off : 0);
+    // For example, still looking up from the last answer. If that can't be told, don't trust it either.
+    this.strayed = off === null ? !!this.gaze.home && this.gaze.found.length > 0 : Math.abs(off) > STRAY;
+    this.gaze.setHome(seen.length ? [0, 1, 2].map(i => middle(seen.map(eye => eye[i]))) : null, this.strayed && off || 0);
   }
 
   // Says something. If they can't have heard it, it pauses.
@@ -305,11 +306,11 @@ class CameraEye {
     };
     if (this.rest === null) return done("unsure", "the eye was hidden");
     for (const read of ["yes", "no"]) {
-      const from = now();
-      if (read === "yes") this.toneAt = from;
+      if (read === "yes") this.toneAt = now();
       this.phase = read === "yes" ? "Close now for yes" : "Close now for no";
       await this.sayOrPause(read === "yes" ? "Yes?" : "No?");
-      const to = now() + BLINK.LISTEN;
+      // A closing that began before they heard the word could belong to the other one, so it doesn't count.
+      const from = now() - BLINK.EARLY, to = now() + BLINK.LISTEN;
       let seen;
       do {
         await this.unlessDropped(wait(0.1));
@@ -394,6 +395,7 @@ class CameraEye {
 class LiveApp {
   constructor(box, voice) {
     this.voice = voice;
+    this.refused = {};        // how often practice failed, for each way of answering
     this.screen = new Screen(box, {
       demo: () => { location.hash = ""; },
       camera: () => this.startCamera(),
@@ -417,7 +419,10 @@ class LiveApp {
     });
   }
 
-  open() { this.close(); this.screen.show("intro", { alone: this.solo, choice: this.choice }); }
+  open() { this.close(); this.screen.show("intro", { alone: this.solo, choice: this.choice, over: Object.keys(SIGNALS).filter(s => this.overFor(s)) }); }
+
+  // After three refusals, that way of answering isn't offered again: with enough tries, luck would pass.
+  overFor(signal) { return (this.refused[signal] || 0) >= PRACTICE.TRIES; }
   close() {
     if (this.talk) this.talk.stop();
     if (this.eye) this.eye.close();
@@ -451,7 +456,7 @@ class LiveApp {
     problem("Starting the camera…");
     if (this.starting) return;            // they left and came back while it was starting
     this.starting = true;
-    const { choice } = this, kept = this.model && (choice === "auto" || choice === this.signal);
+    const { choice } = this, kept = this.model && (choice === this.signal || (choice === "auto" && this.learnedBy === "auto"));
     if (!kept) { this.model = null; this.signal = choice === "auto" ? TRY_FIRST[0] : choice; }
     this.screen.signal = this.signal;
     this.stops = 0;
@@ -555,27 +560,28 @@ class LiveApp {
     const { eye } = this, mine = this.learning = {}, auto = this.choice === "auto" && !eye.model;     // practicing again keeps what worked
     let result = null;
     try {
-      for (const signal of auto ? TRY_FIRST : [this.signal]) {
+      const list = auto ? TRY_FIRST.filter(s => !this.overFor(s)) : [this.signal];
+      for (const signal of list) {
         if (auto) {
-          const first = signal === TRY_FIRST[0];
+          const first = signal === list[0];
           this.useSignal(signal);
-          this.screen.show("practice", { text: first ? "First, looking up and down." : "Next, closing the eyes.", done: 0, of: 2 * eye.words.each() });
-          await eye.unlessDropped(this.voice.say(`${first ? "First, let's try looking up and down." : "That didn't work well. Let's try closing your eyes."} ${eye.words.guide}`));
+          this.screen.show("practice", { text: signal === "gaze" ? "Trying looking up and down." : "Trying closing the eyes.", done: 0, of: 2 * eye.words.each() });
+          await eye.unlessDropped(this.voice.say(`${first ? "" : "That didn't work well. "}Let's try ${signal === "gaze" ? "looking up and down" : "closing your eyes"}. ${eye.words.guide}`));
           if (mine !== this.learning) return;
         }
         result = await this.practice(mine, auto);
         if (!result) return;
         if (result.works) break;
+        this.refused[signal] = (this.refused[signal] || 0) + 1;
       }
     } catch (e) { if (e !== CHANGED) throw e; return; }
     this.learning = false;
-    this.refused = this.refused || {};
-    if (!result.works) this.refused[eye.signal] = (this.refused[eye.signal] || 0) + 1;
+    this.learnedBy = this.choice;
     eye.model = result.works ? result.model : null;
     if (this.alone) this.tell(result.works ? "Practice is done. It can read your eye. Look at the screen." : "Practice is done. It can't read your eye yet. Look at the screen.");
     this.alone = false;       // from here on, they can read the screen
     const screen = auto && !result.works ? "tryNear" : { pupil: "learned", gaze: "learnedGaze", blink: "learnedBlink" }[eye.signal];
-    this.screen.show(screen, { ...result, last: this.refused[eye.signal] >= PRACTICE.TRIES });
+    this.screen.show(screen, { ...result, last: auto ? TRY_FIRST.every(s => this.overFor(s)) : this.overFor(eye.signal) });
   }
 
   // One way of answering: asks for answers in random order and scores them.

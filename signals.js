@@ -49,7 +49,7 @@ const SIGNALS = {
     start: "After each question I'll say yes, and then no. At the one you mean, close your eyes gently for about one second. Questions start now.",
     how: "The phone says yes, then no. Close the eyes for one second at the right one.",
     small: "I didn't see the eye close for long enough.",
-    hidden: "Their head moved, or something was in the way.",
+    hidden: "Their eye was already closed, their head moved, or something was in the way.",
     data: "which word they closed their eyes at, and for how many seconds",
     each: () => BLINK.EACH,
     learn: learnBlink,

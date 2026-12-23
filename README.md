@@ -1,17 +1,19 @@
 # Look Out Loud
 
-**Two ways to answer: with the size of the pupil, or by looking up and down.**
+**Three ways to answer: with the size of the pupil, by looking up and down, or by closing the eyes for a second.**
 
 For people who are awake but can't move or speak. A phone asks yes or no questions out loud, reads each answer from one eye, and narrows 34 sentences down to the one they mean. It speaks that sentence only after three checks.
 
-| | Look up or down | Look near or far |
-|---|---|---|
-| For | someone who can still look up and down. In locked-in syndrome that is [often the movement that is left](https://pmc.ncbi.nlm.nih.gov/articles/PMC549115) | someone who can't move their eyes but can change focus |
-| Yes | look up | look at a dot 15 cm away. The pupil shrinks |
-| No | look down | keep looking at the far wall. The pupil stays wide |
-| Doing nothing | counts as no answer | looks like a no |
-| Practice | 8 answers, about 1 minute | 12 answers, about 2 and a half minutes |
-| Each question | about 9 seconds | about 12 seconds |
+| | Look up or down | Close the eyes | Look near or far |
+|---|---|---|---|
+| For | someone who can still look up and down. In locked-in syndrome that is [often the movement that is left](https://pmc.ncbi.nlm.nih.gov/articles/PMC549115) | someone who can still close their eyes | someone who can't move their eyes or lids but can change focus |
+| Yes | look up | close for about one second when the phone says "Yes?" | look at a dot 15 cm away. The pupil shrinks |
+| No | look down | close for about one second when the phone says "No?" | keep looking at the far wall. The pupil stays wide |
+| Doing nothing | counts as no answer | counts as no answer | looks like a no |
+| Practice | 8 answers, about 1 minute | 6 answers, about 1 minute | 12 answers, about 2 and a half minutes |
+| Each question | about 9 seconds | about 11 seconds | about 12 seconds |
+
+**Not sure which one?** "Find out for me" tries looking up and down, then closing the eyes. It keeps the first one that passes practice, and moves on after three misses. If neither works, it explains how to set up near and far.
 
 **Status, Dec 23, 2026:** the whole app works in a desktop browser with a fake camera. It has not run on an iPhone, and no real person has answered a question with it. This is a student prototype, not a medical device.
 
@@ -28,7 +30,7 @@ Run that in this folder, then open http://localhost:8000 .
 
 ## Use it with a real eye
 
-Choose how they will answer on the first screen. For up and down, skip the dot in step 2, and tell them to look straight ahead until the high tone, then up or down until the low tone. Keep the phone level with their face. The steps below are for near and far.
+Choose how they will answer on the first screen, or tap "Find out for me". The screen then shows the steps for that way. Up and down and closing the eyes don't need the dot, but the phone must be upright and level with their face. The steps below are for near and far.
 
 1. Put the iPhone on a stand, back camera facing one eye, 35 cm away. The caregiver sees the screen.
 2. Fix a dot 15 cm from the eye, out of the camera's way. Put one lamp to the side.
@@ -45,7 +47,8 @@ Choose how they will answer on the first screen. For up and down, skip the dot i
 | `sentences.js` | Every sentence and question. **Edit this one to change what it can say** |
 | `guesser.js` | Picks the next question and updates each sentence's chance (Bayes' rule) |
 | `gaze.js` | Follows the eye as it looks up and down, and reads yes and no from it |
-| `signals.js` | The words and timing that differ between the two ways to answer |
+| `blink.js` | Tells a long, deliberate closing of the eye from a normal blink, and which word it belongs to |
+| `signals.js` | The words and timing that differ between the ways to answer |
 | `learn.js` | Learns yes and no from the practice answers (logistic regression), starting from a shared model |
 | `conversation.js` | The order of things: ask, narrow down, check three times, speak |
 | `camera.js` | The real eye: camera, timing and setup |
@@ -57,7 +60,9 @@ Choose how they will answer on the first screen. For up and down, skip the dot i
 
 The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/no code. In the demo, both the pupil and the practice answers are made up, so it shows the conversation, not that the camera works.
 
-**Up and down.** `gaze.js` finds the left and right edges of the iris in each picture, because the lids often hide its top and bottom. It also follows the skin of the cheek and temple. If the head or the phone moves, the skin and the iris move together, and only the difference counts. An answer counts if the eye passes halfway to where that person usually looks, and stays there for 70% of the answer. If the skin can't be matched, the answer is thrown away. It needs no training and no eye model of its own.
+**Up and down.** `gaze.js` finds the left and right edges of the iris in each picture, because the lids often hide its top and bottom. It also follows the skin of the cheek and temple. If the head or the phone moves, the skin and the iris move together, and only the difference counts. An answer counts if the eye passes halfway to where that person usually looks, and stays there for 70% of the answer. An answer is thrown away if the skin can't be matched, if parts of the skin moved differently (a hand on the cheek), or if the eye wasn't looking straight ahead before the tone. The eye model below checks that each spot really is an iris and not an eyebrow.
+
+**Closing the eyes.** After each question the phone says "Yes?", waits 2.5 seconds, then says "No?" and waits again. One closing of 0.6 to 3 seconds picks the word. Normal blinks are shorter, and anything longer counts as sleep. The eye counts as closed when the eye model sees no iris, or when the iris spot turned much brighter, because lids are brighter than an iris. Someone very drowsy can close their eyes for a second without meaning to. Only practice and the three final checks guard against that. Closing much too late can also land on the wrong word.
 
 **Wrong answers.** A "no" makes a sentence less likely but never impossible, so later answers can undo a mistake. An answer never counts for more than 9 to 1.
 
@@ -92,29 +97,35 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Up/down: whole session with a cartoon eye | Right sentence in 106 seconds, including two pauses |
 | Up/down: the head is bumped during every answer, or the eye never moves | No answer counted, then stopped for help |
 | Up/down: cartoon eye that can't look down | Refused after practice, and says why |
-| Up/down: public medical videos of three people looking up, down and straight (not in this repo, credits below) | See "Up and down on real eyes" |
+| Closing the eyes: whole session with a cartoon eye | Right sentence, no answer misread |
+| Closing the eyes: the eye stays shut, or only blinks normally | No answer counted, then stopped for help |
+| "Find out for me": a cartoon eye that can only close, and one that can do neither | Picked closing the eyes. Suggested near and far |
+| Up/down and closing: public medical videos (not in this repo, credits below) | See "Tests on real eyes" |
 | Eye hidden halfway | Counted nothing, asked again, then stopped for help |
 | Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
 | Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
 | Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
 | The same two clips shrunk until the iris was 48 pixels wide, with noise added | Pupil sizes followed the full-size ones (correlation 0.93 or better, off by 0.004 on average). The app asks for 80 pixels, to leave room for blur |
 
-Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `updown`, `bump`, `idle`, `nodown`, `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
+Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `updown`, `bump`, `idle`, `nodown`, `blink`, `nap`, `blinkidle`, `find`, `findnone`, `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
 
-### Up and down on real eyes
+### Tests on real eyes
 
-We ran `gaze.js` on parts of two published medical videos, and compared it with where the eye was looking in each picture, marked by Claude. Numbers are iris radiuses from the resting place, and 0.3 is the smallest move that can count.
+We ran the app's code on parts of published medical videos, and compared it with what the eye was doing, marked by Claude. No person has checked the marks. The eyes were filmed by doctors, often by hand, not with this app, and nobody was answering questions. The app expects a phone on a stand.
 
-| Person | Up | Straight | Down |
-|---|---|---|---|
-| Healthy woman, blue eyes | 0.30 to 1.10. Read as up in 25 of 26 pictures | 7 of 8 | -1.53 to -0.50. 29 of 30 |
-| Woman with dark brown eyes, who can't look down | 0.37 to 1.04. 20 of 20 | 30 of 34 | not possible for her |
-| Man with light eyes, handheld camera | 0.17 to 0.40. 10 of 12 | 4 of 4 | -1.36 to -0.57. 23 of 26 |
+**Up and down**, 16 people, 486 marked pictures. 0.3 iris radiuses is the smallest move that can count.
 
-None of these 160 pictures was read in the wrong direction. The other 12 were too small a move or couldn't be measured. Both eyes of each person are counted. Pictures where the eye was on its way were skipped, and so were 8 where the man was already looking up in the picture used as his resting place.
-Both videos were also used while building `gaze.js`, so this is not an independent test. The eyes were filmed by a doctor's camera, not with this app, and nobody was answering questions.
+| The eye was looking | Read right | No clear move | Couldn't be measured | Read wrong |
+|---|---|---|---|---|
+| up, 209 pictures | 113 | 36 | 60 | 0 read as down |
+| down, 100 pictures | 80 | 4 | 16 | 0 read as up |
+| straight, 177 pictures | 140 | | 28 | 6 as up, 3 as down |
 
-**When nobody is answering:** on two handheld clips of a dark brown eye looking ahead (not in this repo), 1 of 51 five-second stretches was read as an answer, using the loosest line the app allows. Shifting the picture by 0.6 iris radiuses during each answer, as if the phone was bumped, added no false answers in 102 more.
+An answer needs 70% of two seconds of pictures, so single wrong pictures don't become answers. The first version was better on 3 people it was built with (148 of 160) but lost the eye in about a third of the pictures of 13 new people. We then made it follow the head, and later stricter, so these numbers are from people we had already seen. On the 8 people we didn't tune with, it still can't measure a third of the pictures.
+
+**Closing the eyes**, 20 people, 7.5 minutes of video. The final version caught 70 of 84 long closings. It didn't take any of about 35 normal blinks, or anything else, for a long closing. In one man's video it couldn't see the iris well enough to start. Before the last changes we scored it once on people it had never seen: 49 of 54 long closings, but also 7 false ones, mostly when the camera slid away from the eye. We made it stricter because of that, so it now misses more. A missed closing only means the question is asked again.
+
+**When nobody is answering:** the first version of up and down was also run on two handheld clips of a dark brown eye looking ahead (not in this repo). 1 of 51 five-second stretches was read as an answer, using the loosest line the app allows. We haven't repeated this with the final version.
 
 ## Settings you can change
 
@@ -124,6 +135,7 @@ Both videos were also used while building `gaze.js`, so this is not an independe
 | The 34 sentences and 46 questions | `sentences.js` |
 | Practice before every session, 12 answers or 24 if it's close, and how clearly near and far must differ | top of `learn.js` |
 | How far up or down counts, and how long they must hold it | `GAZE` at the top of `gaze.js` |
+| How long a closing must last, and how long the phone waits after each word | `BLINK` at the top of `blink.js` |
 | 90% sure before offering a sentence | top of `guesser.js` |
 | Stops for help after 3 unreadable answers in a row | top of `conversation.js` |
 | An answer is thrown out if the light changes by 12% | top of `camera.js` |
@@ -132,7 +144,7 @@ Both videos were also used while building `gaze.js`, so this is not an independe
 ## Not known yet
 
 - Whether a person can shrink their pupil on purpose well enough. The practice step is the first real test of that.
-- Whether anyone can answer by looking up and down with this app. Only videos of other people were tested. A smooth cheek with no visible texture could make it lose the skin and count nothing.
+- Whether anyone can answer by looking up and down, or by closing their eyes, with this app. Only videos of other people were tested. A smooth cheek with no visible texture could make it lose the skin and count nothing.
 - Whether it works on an iPhone: camera, sound, speed, and whether the phone gets hot. The setup screen shows the picture size, zoom and speed in small text. If it says "no camera zoom", and the picture is smaller than 4K, the phone has to be closer than 35 cm.
 - Whether it works for anyone who is paralyzed. Some people can't change focus, and then this method won't work for them.
 
@@ -151,11 +163,27 @@ The eye model also learned from real photos, both sets CC BY 4.0:
 - Kwang-Keun Oh, clinic photos of irises. The pupil outlines are ours, fitted by a program. https://doi.org/10.5281/zenodo.4381080
 - MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
 
-Looking up and down for yes and no is not our idea either. Caregivers already use it with people who have locked-in syndrome: Smith and Delargy (2005), Locked-in syndrome, BMJ 330, 406-409. https://pmc.ncbi.nlm.nih.gov/articles/PMC549115
+Looking up and down or blinking for yes and no is not our idea either. Caregivers already use eye signals with people who have locked-in syndrome: Smith and Delargy (2005), Locked-in syndrome, BMJ 330, 406-409. https://pmc.ncbi.nlm.nih.gov/articles/PMC549115
 
-The up/down tests used these videos, both CC BY, which are not in this repo:
+The tests on real eyes used videos from these articles, all CC BY. The videos are not in this repo:
 
-- Lloyd-Smith Sequeira et al. (2017). Clinical Approach to Supranuclear Brainstem Saccadic Gaze Palsies. Frontiers in Neurology 8, 429. https://doi.org/10.3389/fneur.2017.00429
-- Friedrich, Schappe et al. (2024). Midbrain lesion-induced disconjugate gaze. Journal of Neurology 271, 2844-2849. https://doi.org/10.1007/s00415-023-12155-6
+- Lloyd-Smith Sequeira et al. (2017). Clinical Approach to Supranuclear Brainstem Saccadic Gaze Palsies. Frontiers in Neurology 8, 429. https://doi.org/10.3389/fneur.2017.00429 (up/down)
+- Friedrich, Schappe et al. (2024). Midbrain lesion-induced disconjugate gaze. Journal of Neurology 271, 2844-2849. https://doi.org/10.1007/s00415-023-12155-6 (up/down)
+- Termsarasab et al. (2015). The diagnostic value of saccades in movement disorder patients: a practical guide and review. https://doi.org/10.1186/s40734-015-0025-4 (up/down)
+- Harrison et al. (2023). Diplopia in a patient presenting with “blurred vision”: a case report. https://doi.org/10.1186/s13256-023-04089-4 (closing and up/down)
+- Lin et al. (2021). Abnormal eye movements in spinocerebellar ataxia type 3. https://doi.org/10.1186/s12883-021-02057-3 (up/down)
+- Devaraj et al. (2022). Spectrum of Movement Disorders in Niemann-Pick Disease Type C. https://doi.org/10.5334/tohm.701 (up/down)
+- Phokaewvarangkul et al. (2019). How to spot ocular abnormalities in progressive supranuclear palsy? A practical review. https://doi.org/10.1186/s40035-019-0160-1 (up/down)
+- Prasad et al. (2021). Atypical Phenotype in a Spinocerebellar Ataxia Type 2 Kindred. https://doi.org/10.5334/tohm.639 (up/down)
+- Saab et al. (2025). Downbeat nystagmus in association with the dorsal midbrain syndrome: proposed mechanisms, literature review, and case series. https://doi.org/10.3389/fneur.2025.1716511 (up/down)
+- Matsuo et al. (2026). Effortful Eyelid Opening With Enhanced Mechanoreceptor Stretch in the Superior Tarsal Muscle Accelerates Inferred Microsaccade Frequency and Velocity, Exacerbating Reflexive Frequent Blinking: A Report of Two Cases. https://doi.org/10.7759/cureus.117769 (closing and up/down)
+- Wong et al. (2023). Subclinical Upper Eyelid Ptosis in Asian Patients: The Role of Levator Advancement in Optimizing Outcomes in "Cosmetic" Upper Blepharoplasty. https://doi.org/10.1007/s00266-023-03697-1 (closing)
+- Inzirillo et al. (2025). Familial Bell's Palsy: Patient With Facial Synkinesis and Bilateral Recurrence of Facial Palsy. https://doi.org/10.7759/cureus.93488 (closing)
+- Katayama et al. (2025). Functional Reconstruction of Lower Eyelid Using Paramedian Forehead Flap Combined with Frontalis Muscle and Periosteum. https://doi.org/10.1055/a-2521-2337 (closing)
+- Houston et al. (2024). A Magnetic Actuator Device for Fully Automated Blinking in Total Bidirectional Eyelid Paralysis: First Proof of Concept in a Human Participant. https://doi.org/10.1167/tvst.13.5.2 (closing)
+- Zhang et al. (2024). Parkinson's disease and comorbid myasthenia gravis: a case report and literature review. https://doi.org/10.3389/fneur.2023.1303434 (closing)
+- Zouvelou et al. (2025). Eyelid twitching in MuSK-myasthenia gravis. https://doi.org/10.1007/s13760-025-02811-1 (closing)
+- Gulati et al. (2026). Spectrum of Dystonia in Progressive Supranuclear Palsy: A Prospective Observational Study and Review of Literature. https://doi.org/10.5334/tohm.1243 (closing)
+- Evidente et al. (2021). Tardive Blepharospasm May Respond to Bilateral Pallidal Deep Brain Stimulation. https://doi.org/10.5334/tohm.594 (closing)
 
 ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.
