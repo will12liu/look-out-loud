@@ -1,0 +1,7 @@
+opencv-python-headless>=4.10,<5
+numpy>=2.0
+scikit-learn>=1.5
+matplotlib>=3.9
+imageio-ffmpeg>=0.5
+onnxruntime>=1.19
+# Only for training the pupil finder again: torch, onnx

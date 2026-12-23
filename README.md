@@ -43,6 +43,7 @@ Run that in this folder, then open http://localhost:8000 .
 | `screens.js`, `style.css` | How everything looks. The six colors are at the top of `style.css` |
 | `voice.js` | Speech and tones |
 | `engine/` | The pupil tracker, the eye model we trained, and ONNX Runtime |
+| `training/` | The code that trained both models, and how to run it. The app doesn't use this folder |
 
 The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/no code. In the demo, both the pupil and the practice answers are made up, so it shows the conversation, not that the camera works.
 
@@ -60,7 +61,7 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 
 **When it stops by itself.** It pauses instead of guessing if the picture freezes, if the phone's sound stops, if a question couldn't be spoken, or after 3 unreadable answers in a row.
 
-**The eye model.** We trained `engine/eye_model.onnx` on drawn eyes and 585 real eye photos (credits below). On photos of 15 people it had never seen, it was off by 0.013 of the iris size on average. The version trained only on drawn eyes was off by 0.042. It also says how much it doubts each reading, and `engine/pupil.js` skips the doubtful ones, so always replace those two files together.
+**The eye model.** We trained `engine/eye_model.onnx` on drawn eyes and 585 real eye photos (credits below). On photos of 15 people it had never seen, it was off by 0.013 of the iris size on average. The version trained only on drawn eyes was off by 0.042. AI marked the outlines we measured against, and no person has checked them. It also says how much it doubts each reading, and `engine/pupil.js` skips the doubtful ones, so always replace those two files together.
 
 ## What was tested
 
@@ -114,7 +115,7 @@ Answering through the pupil is not our idea. What we are trying is an ordinary p
 
 The eye model also learned from real photos, both sets CC BY 4.0:
 
-- Kwang-Keun Oh, pupil photos with outlines. https://doi.org/10.5281/zenodo.4381080
+- Kwang-Keun Oh, clinic photos of irises. The pupil outlines are ours, fitted by a program. https://doi.org/10.5281/zenodo.4381080
 - MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
 
 ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.
