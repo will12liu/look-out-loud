@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pupil recording session</title>
+<style>
+  body { background: #000; color: #bbb; font: 18px/1.5 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 26px; color: #ddd; margin: 0 0 16px; }
+  li { margin: 6px 0; }
+  button { font: inherit; color: #ddd; background: #222; border: 1px solid #555; border-radius: 8px; padding: 10px 18px; margin: 6px 8px 6px 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #9cf; }
+  #now { font-size: 34px; color: #ddd; margin: 28px 0 4px; min-height: 52px; }
+  #count { min-height: 28px; }
+</style>
+<h1>Pupil recording session</h1>
+<ol>
+  <li>Phone on a stand, 35 cm from one eye. Back camera, 2x, 4K at 30 fps. Hold your finger on the eye on screen until AE/AF LOCK shows.</li>
+  <li>One lamp to the side. Hide any screen or window your eye can reflect, including this one: turn the laptop away.</li>
+  <li>Hold a finger 15 cm from your eye, out of the camera's way, and <b>leave it there the whole time</b>. Pick a far spot just above it.</li>
+  <li>Start recording on the phone, then press Start here. Turn the volume up.</li>
+</ol>
+<p>
+  <button id="b-rest">One low beep: look far</button>
+  <button id="b-yes">Two high beeps: YES, look at your finger</button>
+  <button id="b-no">One middle beep: NO, keep looking far</button>
+</p>
+<p>Press each one until you know them. Blink during the low-beep rest, not during an answer.</p>
+<button id="start">Start (3 minutes)</button> <button id="stop" hidden>Stop</button>
+<div id="now" aria-live="polite"></div>
+<div id="count"></div>
+
+<script>
+// Keep these the same as settings.py.
+const REST_HZ = 500, NO_HZ = 1150, YES_HZ = 1900, BEEP_SECONDS = 0.30, ANSWER_SECONDS = 5;
+const REST_SECONDS = 6;     // the pupil needs a few seconds to open again
+const TRIALS = 16;          // half YES, half NO
+
+let audio, timers = [];
+
+function beep(hz, when) {
+  const tone = audio.createOscillator(), volume = audio.createGain();
+  tone.frequency.value = hz;
+  // Fade in and out over 10 ms so the beep does not click.
+  volume.gain.setValueAtTime(0, when);
+  volume.gain.linearRampToValueAtTime(0.7, when + 0.01);
+  volume.gain.setValueAtTime(0.7, when + BEEP_SECONDS - 0.01);
+  volume.gain.linearRampToValueAtTime(0, when + BEEP_SECONDS);
+  tone.connect(volume).connect(audio.destination);
+  tone.start(when);
+  tone.stop(when + BEEP_SECONDS);
+}
+
+function cue(kind, when) {
+  if (kind === "rest") beep(REST_HZ, when);
+  if (kind === "no") beep(NO_HZ, when);
+  if (kind === "yes") { beep(YES_HZ, when); beep(YES_HZ, when + BEEP_SECONDS + 0.12); }
+}
+
+// Random order, so the model can't win by learning a pattern.
+// Never more than 3 of the same answer in a row.
+function makeOrder() {
+  while (true) {
+    const order = Array.from({ length: TRIALS }, (_, i) => (i % 2 ? "yes" : "no"));
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    if (!/(yes ){4}|(no ){4}/.test(order.join(" ") + " ")) return order;
+  }
+}
+
+const $ = id => document.getElementById(id);
+function show(text, small, atSeconds) {
+  timers.push(setTimeout(() => { $("now").textContent = text; $("count").textContent = small; }, atSeconds * 1000));
+}
+
+async function wake() {
+  audio = audio || new AudioContext();
+  await audio.resume();
+}
+
+function stop(message) {
+  timers.forEach(clearTimeout);
+  timers = [];
+  if (audio) { audio.close(); audio = null; }
+  $("start").hidden = false; $("stop").hidden = true;
+  $("now").textContent = message; $("count").textContent = "";
+}
+
+for (const kind of ["rest", "yes", "no"])
+  $("b-" + kind).onclick = async () => { await wake(); cue(kind, audio.currentTime + 0.05); };
+
+$("stop").onclick = () => stop("Stopped. Delete that video and start again.");
+
+$("start").onclick = async () => {
+  await wake();
+  $("start").hidden = true; $("stop").hidden = false;
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+  const zero = audio.currentTime;
+  let t = 5;                                  // five quiet seconds to get settled
+  show("Get settled", "", 0);
+  makeOrder().forEach((answer, i) => {
+    cue("rest", zero + t);
+    show("Look far", `Answer ${i + 1} of ${TRIALS} is next`, t);
+    t += REST_SECONDS;
+    cue(answer, zero + t);
+    show(answer === "yes" ? "YES: look at your finger" : "NO: keep looking far", `Answer ${i + 1} of ${TRIALS}`, t);
+    t += ANSWER_SECONDS;
+  });
+  cue("rest", zero + t);                      // marks the end of the last answer
+  timers.push(setTimeout(() => {
+    stop("Done. Stop the phone recording.");
+    if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance("Done"));
+  }, (t + 2) * 1000));
+};
+</script>
+</html>

@@ -20,7 +20,7 @@
     for (const [id, [what, means]] of [["near", words.yes], ["far", words.no]]) { $(id).querySelector("strong").textContent = what; $(id).querySelector("span").textContent = means; }
     $("drawn-eye").setAttribute("aria-label", words.eye);
     $("seconds").textContent = words.time;
-    $("scene").style.display = signal === "gaze" ? "none" : "";
+    $("scene").style.display = signal === "pupil" ? "" : "none";
     setAuto(auto);
     const mine = talk = new Conversation(eye, demoScreen, voice, false);
     try {

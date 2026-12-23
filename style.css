@@ -98,7 +98,7 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
 #scene .to-far, #scene .to-near { stroke: currentColor; stroke-width: 3; stroke-dasharray: 6 7; opacity: 0.2; }
 #scene.far .to-far, #scene.near .to-near { stroke: #a9660f; stroke-width: 5; stroke-dasharray: none; opacity: 1; }
 
-.alarm { padding: 12px 14px; border-radius: 10px; font-weight: 700; color: var(--ink); background: var(--yellow); }
+.alarm { padding: 12px 14px; border-radius: 10px; font-size: 24px; line-height: 1.15; font-weight: 800; color: var(--ink); background: var(--yellow); }
 
 .alone { display: flex; gap: 12px; align-items: center; min-height: 44px; font-weight: 600; }
 .alone input { width: 24px; height: 24px; flex: none; }
@@ -106,5 +106,9 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
 fieldset { border: 2px solid currentColor; border-radius: 14px; padding: 8px 14px 10px; margin: 0; }
 legend { font-weight: 700; padding: 0 6px; }
 fieldset input { accent-color: var(--yellow); }
-.screen:has([data-updown]:checked) .near-only, .screen:has([data-nearfar]:checked) .gaze-only { display: none; }
-#upper-lid { transform: translateY(var(--lid, 0)); }
+.screen:has([value=pupil]:not(:checked)) .near-only, .screen:has([value=pupil]:checked) .open-only, .screen:has([value=blink]:checked) .gaze-only, .screen:has([value=gaze]:checked) .blink-only { display: none; }
+.how { font-size: 17px; font-weight: 600; }
+.under strong { font-size: 24px; line-height: 1.1; text-align: right; }
+#upper-lid { transform: translateY(var(--lid, 0)); transition: transform 0.08s; }
+/* Safari's 200% zoom: let buttons stack and scroll away. */
+@media (max-width: 280px) { .buttons { flex-wrap: wrap; } .buttons button { flex-basis: 100%; } #live .buttons { position: static; } #live .huge { font-size: 32px; overflow-wrap: anywhere; } }

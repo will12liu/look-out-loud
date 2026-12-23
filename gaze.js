@@ -160,7 +160,18 @@ class GazeTracker {
   constructor() { this.home = null; this.rest = null; this.found = []; }
 
   // eye is [x, y, radius] in camera pixels, while they rest. Everything is compared with this.
-  setHome(eye) { this.home = eye; this.rest = null; this.found = []; this.drift = [0, 0]; }
+  // off is how far the eye already was from looking straight ahead, see offCenter.
+  setHome(eye, off = 0) { this.home = eye; this.off = off; this.rest = null; this.found = []; this.drift = [0, 0]; }
+
+  // How far the eye is from where it rested when home was set, or null if that can't be told.
+  // If they are still looking up from the last answer, coming back down must not count as down.
+  offCenter() {
+    if (!this.home || !this.found.length) return null;
+    const first = this.found[0].t, last = this.found[this.found.length - 1].t;
+    const place = (from, to) => { const seen = this.found.filter(f => f.up !== null && f.t >= from && f.t <= to); return seen.length < 3 ? null : middleOf(seen.map(f => f.up)); };
+    const before = place(first, first + 1.5), after = place(last - 0.5, last);
+    return before === null || after === null || last - first < 2 ? null : this.off + after - before;
+  }
 
   // The square of the camera picture that addPatch wants, shrunk to PATCH x PATCH.
   // It moves along with the head, so a slow slide never leaves the picture.

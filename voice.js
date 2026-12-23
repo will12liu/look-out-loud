@@ -56,7 +56,8 @@ class Voice {
   hush() { if (window.speechSynthesis) speechSynthesis.cancel(); }
 
   // Three beeps, unlike the answer tones: something is wrong and the phone couldn't say it.
-  async alert() { await this.wake(); for (const s of [0, 0.4, 0.8]) this.tone(800, s); }
+  // Without sound they would pile up, and all play at once when it comes back.
+  async alert() { if (await this.wake()) for (const s of [0, 0.4, 0.8]) this.tone(800, s); }
 
   tone(hz, delay = 0) {
     if (!this.audio) return;

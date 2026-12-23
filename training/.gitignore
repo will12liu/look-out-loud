@@ -1,0 +1,20 @@
+# iPhone videos contain the GPS location where they were filmed. Never publish them.
+recordings/
+*.mov
+*.MOV
+*.mp4
+*.m4v
+# Pictures of real eyes, and measurements of them.
+data/
+results/
+practice/
+photos/
+originals/
+*.jpg
+*.jpeg
+*.png
+*.npy
+*.pt
+.venv/
+__pycache__/
+.DS_Store

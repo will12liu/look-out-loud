@@ -1,4 +1,4 @@
-// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo|updown|bump|idle|nodown [picture folder]
+// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo|updown|bump|idle|nodown|blink|nap|blinkidle|find|findnone [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -10,6 +10,10 @@ const plans = {
   camera: {}, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
   // Answering by looking up or down: a whole session, the head being bumped, nobody answering, and someone who can't look down.
   updown: { gaze: true }, bump: { gaze: true, moveHeadAfter: 10 }, idle: { gaze: true, idleAfter: 10 }, nodown: { gaze: true, noDown: true },
+  // Answering by closing the eye: a whole session, falling asleep, and only normal blinks.
+  blink: { gaze: true, blinks: true }, nap: { gaze: true, blinks: true, asleepAfter: 26 }, blinkidle: { gaze: true, blinks: true, idleAfter: 26 },
+  // "Find out for me": someone who can only close their eyes, and someone who can do neither.
+  find: { gaze: true, noLook: true, blinks: true }, findnone: { gaze: true, noLook: true },
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -54,6 +58,13 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     await page.click("#auto");
     await page.waitForSelector(".huge", { timeout: 170000 });
     check((await page.innerText(".huge")).startsWith("I'm cold"), "looking up and down finds it too");
+    await page.selectOption("#signal", "blink");
+    await page.click("#far");
+    await page.waitForTimeout(950);
+    await snap("closed");
+    await page.click("#auto");
+    await page.waitForSelector(".huge", { timeout: 170000 });
+    check((await page.innerText(".huge")).startsWith("I'm cold"), "closing the eye finds it too");
     await page.selectOption("#signal", "pupil");
     // By itself, with misreads, for a few other thoughts.
     await page.check("#misread");
@@ -74,8 +85,8 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     await page.addInitScript({ path: path.join(__dirname, "fake_patient.js") });
     await page.goto(address + "#camera");
     if (name === "alone") await page.check("[data-alone]");
-    const gaze = !!plans[name].gaze;
-    if (gaze) await page.check("[data-updown]");
+    const gaze = !!plans[name].gaze, choice = name.startsWith("find") ? "auto" : plans[name].blinks ? "blink" : gaze ? "gaze" : "pupil";
+    await page.check(`[name=signal][value=${choice}]`);
     await snap("intro");
     await press("camera");
     if (name === "blocked") {
@@ -93,6 +104,13 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         await press("aim");
         await page.waitForTimeout(8000);
         check((await page.innerText("#live-screen")).includes("Put their eye"), "and doesn't restart after someone taps Stop");
+        await page.evaluate(() => { PRACTICE.EACH = 2; });
+        await press("learn");
+        await page.waitForSelector("[data-do=begin]", { timeout: 90000 });
+        await press("begin");
+        await see("Is it about your breathing?", 40);
+        const later = await texts();
+        check(later.some(t => t.endsWith("Questions start now.")), "aims again before the questions, then asks by itself");
         await browser.close(); server.close(); process.exit(failed ? 1 : 0);
       }
       if (name === "close") await page.evaluate(() => {      // a close call, then a refusal, three times
@@ -114,6 +132,11 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         for (let i = 0; i < 2; i++) { await press("aim"); await press("learn"); await see("Practice 1 of 2", 5); await page.waitForSelector(".fill .huge", { timeout: 80000 }); }
         await snap("third");
         check((await page.innerText(".fill")).includes("third try") && !(await page.locator("[data-do=aim]").count()), "stops offering practice after three refusals");
+      } else if (name === "findnone") {
+        check(result.includes("Try near and far next"), "moves on to near and far when nothing else works");
+        await press("near");
+        await see("Pupil is clear", 40);
+        check(await page.evaluate(() => document.querySelector("[data-do=learn]").innerText === "Start practice"), "and gets ready for it");
       } else if (name === "nodown") {
         check(result.includes("can't follow") && result.includes("Looking down"), "refuses someone who can't look down, and says so");
         check(!(await page.locator("[data-do=begin]").count()), "and offers no way to start asking");
@@ -121,7 +144,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         check(result.includes("can't read"), "refuses an eye whose pupil doesn't shrink");
         check(!(await page.locator("[data-do=begin]").count()), "and offers no way to start asking");
       } else {
-        check(result.includes(gaze ? "It can follow" : "It can read"), "learns this eye");
+        check(result.includes({ gaze: "It can follow", pupil: "It can read" }[choice] || "It can see this eye close"), "learns this eye");
         const began = Date.now();
         await page.evaluate(() => {          // note what the model made of each answer
           window.READ = [];
@@ -133,12 +156,12 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
           };
         });
         await press("begin");
-        if (name === "bump" || name === "idle") {
+        if (["bump", "idle", "nap", "blinkidle"].includes(name)) {
           await see("last three answers", 90);
           const read = await page.evaluate(() => READ);
           for (const r of read) console.log("     " + r.join(", "));
-          check(read.length >= 3 && read.slice(-3).every(r => r[2] === "unsure"), name === "bump" ? "a moving head is never read as an answer" : "looking straight ahead is never read as an answer");
-        } else if (name === "camera" || name === "updown") {
+          check(read.length >= 3 && read.slice(-3).every(r => r[2] === "unsure"), { bump: "a moving head", idle: "looking straight ahead", nap: "an eye that stays closed", blinkidle: "a normal blink" }[name] + " is never read as an answer");
+        } else if (["camera", "updown", "blink", "find"].includes(name)) {
           await page.waitForTimeout(9000);
           await snap("question");
           await press("pause");

@@ -2,7 +2,7 @@
 // cartoon eye, and plays a patient who hears the questions and answers with
 // the cartoon pupil. No person is involved.
 (() => {
-  const plan = window.PLAN = Object.assign({ target: "I'm cold", shrink: 0.2, blinkRate: 0.012, hideAfter: null, gaze: false, moveHeadAfter: null, idleAfter: null, noDown: false }, window.PLAN_CHOICES);
+  const plan = window.PLAN = Object.assign({ target: "I'm cold", shrink: 0.2, blinkRate: 0.012, hideAfter: null, gaze: false, moveHeadAfter: null, idleAfter: null, noDown: false, blinks: false, asleepAfter: null, noLook: false }, window.PLAN_CHOICES);
   const heard = window.HEARD = [], tones = window.TONES = [];
   window.FREEZE = false;
   let wantsNear = false, near = false, lamp = false, target = 0.46, size = 0.46, drift = 0, blink = 0;
@@ -14,6 +14,7 @@
   const mind = text => {                       // what this patient would answer
     if (/look at the dot/.test(text)) return true;
     if (/looking at the wall/.test(text)) return false;
+    if (/Answer (yes|no)\.$/.test(text)) return /yes\.$/.test(text);
     if (/look (up|down)\.$/.test(text)) return /up\.$/.test(text);
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
     if (text === "Should I say it now?") return window.OFFERED.startsWith(plan.target);
@@ -21,11 +22,16 @@
     const q = QUESTIONS.find(q => q.ask === text);
     return q ? fits(q, SENTENCES.find(s => s.say.startsWith(plan.target))) : null;
   };
+  // Answers by closing the eye for a bit over a second, at the right word.
+  const close = text => {
+    if (plan.idleAfter !== null && heard.length > plan.idleAfter) return;
+    if (plan.blinks && text === (wantsNear ? "Yes?" : "No?")) setTimeout(() => { blink = 18; }, 900);
+  };
   class Speech { constructor(text) { this.text = text; } }
   window.SpeechSynthesisUtterance = Speech;
   Object.defineProperty(window, "speechSynthesis", { value: {
     cancel() {},
-    speak(s) { if (s.text.trim()) { heard.push(s.text); const m = mind(s.text); if (m !== null) wantsNear = m; } if (!plan.mute || !s.text.trim() || heard.length < 14) setTimeout(() => s.onend && s.onend(), 700); },
+    speak(s) { if (s.text.trim()) { heard.push(s.text); const m = mind(s.text); if (m !== null) wantsNear = m; close(s.text); } if (!plan.mute || !s.text.trim() || heard.length < 14) setTimeout(() => s.onend && s.onend(), 700); },
   } });
   const start = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function (...a) {
@@ -37,7 +43,7 @@
       // Someone bumps the bed during each answer: the head moves, the eyes don't.
       const bumped = plan.moveHeadAfter !== null && heard.length > plan.moveHeadAfter;
       setTimeout(() => {
-        wantsUp = !answering || idle || bumped ? 0 : wantsNear ? 0.7 : plan.noDown ? 0 : -0.8;
+        wantsUp = !answering || idle || bumped || plan.noLook ? 0 : wantsNear ? 0.7 : plan.noDown ? 0 : -0.8;
         wantsHead = answering && bumped ? (wantsHead > 0 ? -0.6 : 0.6) : 0;
       }, 350);
     }
@@ -55,7 +61,7 @@
     size += (target - size) * 0.12;
     drift = 0.97 * drift + 0.004 * bell();
     if (!blink && Math.random() < plan.blinkRate) blink = 4;
-    const hidden = plan.hideAfter !== null && heard.length > plan.hideAfter;
+    const hidden = (plan.hideAfter !== null && heard.length > plan.hideAfter) || (plan.asleepAfter !== null && heard.length > plan.asleepAfter);
     const open = blink || hidden ? 0.1 : 1;
     if (blink) blink--;
     const r = 82, lift = -head * r, x = 540 + 2 * bell(), y = 960 + 2 * bell() + lift - look * r;

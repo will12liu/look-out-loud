@@ -288,11 +288,10 @@ function smoothestSizes(scores, jumpCost = 0.6) {
 
 // found is a list of {t, m}, where m is what measure() returned.
 function choosePupils(found) {
-  let good = found.filter(f => f.m);
-  if (!good.length) return found.map(f => ({ t: f.t, ratio: null }));
-  const usual = median(good.map(f => f.m.eye[2]));
+  const usual = median(found.filter(f => f.m).map(f => f.m.eye[2]));
   found = found.map(f => ({ t: f.t, m: f.m && f.m.eye[2] / usual > 0.75 && f.m.eye[2] / usual < 1.33 ? f.m : null }));
-  good = found.filter(f => f.m);
+  const good = found.filter(f => f.m);
+  if (!good.length) return found.map(f => ({ t: f.t, ratio: null }));   // also when half the sizes are twice the other half
   if (good[0].m.size) {                        // the network measured these: just steady them
     return found.map((f, i) => {
       const around = found.slice(Math.max(0, i - 3), i + 4).filter(g => g.m).map(g => g.m.size);

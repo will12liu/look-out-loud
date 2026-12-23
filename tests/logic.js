@@ -101,5 +101,21 @@ check(!swapped.works && swapped.flipped, "up/down: notices an upside-down phone"
 const read = moves => readGaze(moves, both.model).label;
 check(read(look(0.6)) === "yes" && read(look(-0.9)) === "no" && read(look(0)) === "unsure" && read(null) === "unsure", "up/down: reads yes, no and nothing");
 check(read([...look(0.6).slice(0, 15), ...look(0)]) === "unsure", "up/down: a quick glance isn't an answer");
+
+// Closing the eye. Pictures 15 times a second, "Yes?" at 0 and "No?" at 3.2 seconds. shut is a list of [from, to].
+Object.assign(global, { middleOf: list => [...list].sort((a, b) => a - b)[list.length >> 1], IRIS_SHARE: 0.38 });
+const { blinkAt, restingShade, learnBlink } = require("../blink.js");
+const watch = (shut, { until = 6.4, away = [9, 9] } = {}) => Array.from({ length: Math.round((until + 1) * 15) }, (_, i) => {
+  const t = i / 15 - 1, closed = shut.some(([from, to]) => t >= from && t < to);
+  return { t, up: closed ? null : 0, skin: t >= away[0] && t < away[1] ? 0.4 : 0.98, share: closed ? 0.1 : 1, shade: 0.3 + 0.02 * bell() + (closed ? 0.2 : 0) };
+});
+const atYes = (...a) => { const found = watch(...a); return blinkAt(found, restingShade(found, -1, 0), 0, 3); };
+check(atYes([[0.8, 1.9]]) === "closed", "closing: a second at the word is an answer");
+check(atYes([]) === "none" && atYes([[0.5, 0.75], [1.2, 1.5], [2, 2.3]]) === "none", "closing: normal blinks aren't");
+check(atYes([[0.8, 6]], { until: 3 }) === "closing" && atYes([[0.8, 7]]) === "asleep" && atYes([[-0.5, 1]]) === "asleep", "closing: sleeping isn't");
+check(atYes([], { away: [0.5, 2.5] }) === "hidden", "closing: a hand in front of the face isn't");
+check(atYes([[3.9, 5]]) === "none", "closing: later, at the other word, doesn't count for this one");
+const said = (...reads) => learnBlink(reads.map(read => ({ read })), [1, 0, 1, 0, 1, 0]).works;
+check(said("yes", "no", "yes", "no", "yes", "unsure") && !said("yes", "no", "yes", "no", "yes", "yes") && !said("yes", "no", "yes", "unsure", "yes", "unsure"), "closing: practice allows one missed answer and none at the wrong word");
 module.exports = { fitModel };
 process.exitCode = failed ? 1 : 0;

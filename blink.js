@@ -52,4 +52,34 @@ function closings(found, rest) {
   return list;
 }
 
-if (typeof module !== "undefined") module.exports = { BLINK, restingShade, isShut, closings };
+// What happened after one of the two words. from is when the phone started saying it.
+//   "closed": one long closing that began in time, and the eye opened again
+//   "closing": the eye is closed right now
+//   "asleep": closed for too long, or already closed when the word came
+//   "hidden": the face was out of view for too long
+//   "none": nothing yet
+function blinkAt(found, rest, from, to) {
+  const last = found.length ? found[found.length - 1].t : from;
+  for (const c of closings(found.filter(f => f.t > from - 1.5), rest)) {
+    const long = (c.to ?? last) - c.from;
+    if (c.sure < BLINK.SURE || c.from > to || (c.to !== null && c.to < from)) continue;
+    if (long > BLINK.TOO_LONG || (c.from < from + BLINK.REACT && long >= BLINK.LONG)) return "asleep";
+    if (c.to === null) return "closing";
+    if (long >= BLINK.LONG) return "closed";
+  }
+  const during = found.filter(f => f.t >= from && f.t <= to);
+  // Hidden pictures, and none at all, both mean nobody knows.
+  if (during.length < 5 * (Math.min(to, last) - from) || during.filter(f => isShut(f, rest) !== null).length < BLINK.min_tracked * during.length) return "hidden";
+  return "none";
+}
+
+// rows is a list of {read}, labels a list of 1 (yes) or 0 (no).
+// There is nothing to learn about the person here, only whether it works for them.
+function learnBlink(rows, labels) {
+  const wanted = labels.map(l => l ? "yes" : "no");
+  const right = rows.filter((r, i) => r.read === wanted[i]).length;
+  const backwards = rows.filter((r, i) => r.read !== "unsure" && r.read !== wanted[i]).length;
+  return { works: !backwards && right >= rows.length - BLINK.MISSES, more: false, right, of: rows.length, backwards, model: {} };
+}
+
+if (typeof module !== "undefined") module.exports = { BLINK, restingShade, isShut, closings, blinkAt, learnBlink };

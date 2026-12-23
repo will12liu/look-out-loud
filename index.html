@@ -18,7 +18,7 @@
     <p id="about">For people who can't blink or move their eyes reliably, but can still change focus. Pick a thought, then answer the phone's yes or no questions. It reads the size of the pupil, not where you look.</p>
     <div class="pick">
       <div><label for="thought">What you are thinking</label><select id="thought"></select></div>
-      <div><label for="signal">How you answer</label><select id="signal"><option value="pupil">Look near or far</option><option value="gaze">Look up or down</option></select></div>
+      <div><label for="signal">How you answer</label><select id="signal"><option value="pupil">Look near or far</option><option value="gaze">Look up or down</option><option value="blink">Close your eyes</option></select></div>
       <button id="auto" class="line">Answer for me</button>
     </div>
     <div class="heard"><span id="heard-lead">You hear</span><strong id="heard" aria-live="polite"></strong></div>
@@ -41,7 +41,7 @@
           <rect x="-52" y="-66" width="22" height="40" rx="4" fill="#fff"/><circle cx="44" cy="48" r="8" fill="#fff" opacity=".6"/>
         </g>
         <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172L612 200C540 110 440 52 326 50C236 48 128 78 30 190Z" fill="#17130f" opacity=".2"/>
-        <path id="upper-lid" d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172V-120H30Z" fill="#e0a063" stroke="#17130f" stroke-width="11"/>
+        <path id="upper-lid" d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172V-420H30Z" fill="#e0a063" stroke="#17130f" stroke-width="11"/>
       </g>
       <path id="lid-crease" d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172" fill="none" stroke="#17130f" stroke-width="11" stroke-linecap="round"/>
       <path d="M30 158C100 226 200 272 318 274C420 276 520 244 612 172" fill="none" stroke="#17130f" stroke-width="4"/>
@@ -73,6 +73,7 @@
 <script src="guesser.js"></script>
 <script src="learn.js"></script>
 <script src="gaze.js"></script>
+<script src="blink.js"></script>
 <script src="signals.js"></script>
 <script src="voice.js"></script>
 <script src="screens.js"></script>
