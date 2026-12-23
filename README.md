@@ -1,0 +1,113 @@
+# Look Out Loud
+
+**It reads the size of the pupil, not where you look.**
+
+For people who are awake but can't move or speak. A phone asks yes or no questions out loud, reads each answer from the size of one pupil, and narrows 34 sentences down to the one they mean. It speaks that sentence only after three checks.
+
+- **Yes:** look at a dot 15 cm away. The pupil shrinks.
+- **No:** keep looking at the far wall. The pupil stays wide.
+
+**Status, Dec 23, 2026:** the whole app works in a desktop browser with a fake camera. It has not run on an iPhone, and no real person has answered a question with it. This is a student prototype, not a medical device.
+
+## Try it
+
+```
+python3 -m http.server
+```
+
+Run that in this folder, then open http://localhost:8000 .
+
+- **The first page is the demo.** You control a drawn eye. It needs no camera.
+- **"Use a real eye"** (or `#camera` at the end of the address) is the real app. On a phone it needs an https address, because browsers block the camera anywhere else.
+
+## Use it with a real eye
+
+1. Put the iPhone on a stand, back camera facing one eye, 35 cm away. The caregiver sees the screen.
+2. Fix a dot 15 cm from the eye, out of the camera's way. Put one lamp to the side.
+3. Aim until all three checks pass.
+4. Practice for about 2 and a half minutes: 6 near looks and 6 far looks, in random order. The app learns this eye. If it can't tell the two apart, it says so and won't ask questions.
+5. Ask. Each question takes about 11 to 13 seconds.
+
+"Save numbers" after practice downloads the pupil sizes and labels, with no pictures. They could be used to improve the shared model later.
+
+## How it works
+
+| File | What it does |
+|---|---|
+| `sentences.js` | Every sentence and question. **Edit this one to change what it can say** |
+| `guesser.js` | Picks the next question and updates each sentence's chance (Bayes' rule) |
+| `learn.js` | Learns yes and no from the practice answers (logistic regression) |
+| `conversation.js` | The order of things: ask, narrow down, check three times, speak |
+| `camera.js` | The real eye: camera, timing and setup |
+| `demo.js` | The drawn eye |
+| `screens.js`, `style.css` | How everything looks. The six colors are at the top of `style.css` |
+| `voice.js` | Speech and tones |
+| `engine/` | The pupil tracker, the eye model we trained, and ONNX Runtime |
+
+The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/no code. In the demo, both the pupil and the practice answers are made up, so it shows the conversation, not that the camera works.
+
+**Wrong answers.** A "no" makes a sentence less likely but never impossible, so later answers can undo a mistake. An answer never counts for more than 9 to 1.
+
+**Urgent needs first.** The first question is always about breathing. A yes shows the caregiver "Check them now" straight away. Breathing, suction, pain and chest pain are offered for checking sooner than the rest.
+
+**A way out.** After every 10 answers it asks "Do you want me to stop asking?", for someone whose need isn't in the list.
+
+**Answers that don't agree.** Someone confused or half asleep can give yes and no at random. It offers a sentence only if the answers fit it at least 4 times better than coin flips would.
+
+**The final checks.** Before speaking, it asks "Should I say: ...?" and needs a yes, then "Do you want a different sentence?" and needs a no, then "Should I say it now?" and needs another yes. Doing nothing looks like a no, so the last check has to be a yes. If the caregiver pauses in the middle, the checks start over.
+
+**Light.** Light shrinks the pupil too, and that looks the same as a yes. If the whole picture gets more than 12% brighter or darker during an answer, the app throws the answer away and asks again. The phone's automatic exposure can hide part of a change, so the room light should still stay steady.
+
+**When it stops by itself.** It pauses instead of guessing if the picture freezes, if the phone's sound stops, if a question couldn't be spoken, or after 3 unreadable answers in a row.
+
+**The eye model.** `engine/eye_model.onnx` was trained by us on drawn eyes only. A version trained for longer did about the same on a dark brown eye, but was off by 8.7 pixels of 35 on a public clip of an amber eye, against 0.7 for this one, so it isn't used. To try a new model, replace the file. Nothing else changes.
+
+## What was tested
+
+| Test | Result |
+|---|---|
+| 3,200 made-up conversations, no misreads | Always found the sentence, usually in 12 answers |
+| Same, 10% of answers misread | Usually 19 answers. No wrong sentence was spoken, gave up 7% |
+| Same, 20% misread | Usually 26 answers. Wrong sentence 0.5%, gave up 51% |
+| "It's hard to breathe", no misreads | 8 answers |
+| Nobody answering, but 10% of readings are a false yes | Something was spoken 0.4% of the time |
+| Nobody answering, 20% false yes | Something was spoken 3.2% of the time |
+| Random yes and no | Something was spoken 22% of the time, mostly "Please stop the questions". Another sentence in about 3% (separate simulation) |
+| Whole session with a cartoon eye that shrinks 20% | Right sentence in about 3 minutes, including two pauses |
+| Cartoon eye that never shrinks | Refused in 4 of 5 runs. One run passed on a lucky wobble, so the bar was raised from a 5% to an 8% shrink. In made-up practices the new bar let through 0 of 3,300 ordinary eyes, and about 1 in 500 restless ones |
+| Eye hidden halfway | Counted nothing, asked again, then stopped for help |
+| Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
+| Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
+| Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
+
+Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/browser.js` with `breaks`, `refuse`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The practice counts (3,300 and 1 in 500) came from a separate simulation that isn't in this folder.
+
+## Settings you can change
+
+| Choice | Where |
+|---|---|
+| The name "Look Out Loud" | `index.html` |
+| The 34 sentences and 46 questions | `sentences.js` |
+| Practice before every session, 12 answers, 10 must be right, and a near look must shrink the pupil 8% more than a far look | top of `learn.js` |
+| 90% sure before offering a sentence | top of `guesser.js` |
+| Stops for help after 3 unreadable answers in a row | top of `conversation.js` |
+| An answer is thrown out if the light changes by 12% | top of `camera.js` |
+| Demo starts silent | the `sound` checkbox in `index.html` |
+
+## Not known yet
+
+- Whether a person can shrink their pupil on purpose well enough. The practice step is the first real test of that.
+- Whether it works on an iPhone: camera, sound, speed, and whether the phone gets hot. The setup screen shows the picture size, zoom and speed in small text. If it says "no camera zoom", the phone may have to be closer than 35 cm.
+- Whether it works for anyone who is paralyzed. Some people can't change focus, and then this method won't work for them.
+
+It is too slow for emergencies and does not replace a call button.
+
+## Credits and earlier work
+
+Answering through the pupil is not our idea. What we are trying is an ordinary phone camera, dark eyes, and questions that narrow down to a whole sentence. The near and far signal and pupil answers were tested before us:
+
+- Lorenzo Villalobos et al. (2021). When assistive eye tracking fails: Communicating with a brainstem-stroke patient through the pupillary accommodative response. https://doi.org/10.1016/j.bspc.2021.102515
+- Stoll et al. (2013). Pupil responses allow communication in locked-in syndrome patients. Current Biology 23(15), R647-R648. https://doi.org/10.1016/j.cub.2013.06.011
+- Mathôt et al. (2016). The Mind-Writing Pupil. PLOS ONE 11(2), e0148805. https://doi.org/10.1371/journal.pone.0148805
+
+ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.

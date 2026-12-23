@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env
+pupil-practice*.json
+*.mov
+*.mp4
+*.jpg
+*.jpeg
+*.heic

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Look Out Loud</title>
+<meta name="description" content="People who can't move or speak answer yes or no with their pupil until a phone finds the sentence they mean.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- The demo anyone can try: you control a drawn eye. -->
+<div id="demo">
+  <main>
+    <header><strong>Look Out Loud</strong><a href="#camera">Camera prototype</a></header>
+    <h1>You can't speak or move. Answer with your pupil.</h1>
+    <p>For people who can't blink or move their eyes reliably, but can still change focus. Pick a thought, then answer the phone's yes or no questions. It reads the size of the pupil, not where you look.</p>
+    <div class="pick">
+      <div><label for="thought">What you are thinking</label><select id="thought"></select></div>
+      <button id="auto" class="line">Answer for me</button>
+    </div>
+    <div class="heard"><span id="heard-lead">You hear</span><strong id="heard" aria-live="polite"></strong></div>
+    <svg id="scene" class="far" viewBox="0 0 640 74" role="img" aria-label="From the side: an eye, a dot 15 cm away, and a wall far away.">
+      <path class="to-far" d="M52 40L594 20"/><path class="to-near" d="M52 40L186 52"/>
+      <path d="M14 40Q32 18 52 40Q32 62 14 40Z" fill="#fff" stroke="currentColor" stroke-width="3"/><circle cx="40" cy="40" r="7" fill="currentColor"/>
+      <circle cx="190" cy="52" r="8" fill="currentColor"/><text x="206" y="66">near dot: yes</text>
+      <path d="M600 4V70" stroke="currentColor" stroke-width="8"/><text x="586" y="58" text-anchor="end">far wall: no</text>
+    </svg>
+    <svg id="drawn-eye" viewBox="0 -14 640 304" role="img" aria-label="Your eye. The pupil shrinks when you look at the near dot.">
+      <defs><clipPath id="lid"><path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172C520 244 420 276 318 274C200 272 100 226 30 158Z"/></clipPath></defs>
+      <path d="M18 128C120 14 236 -6 334 0C462 6 566 72 630 160" fill="none" stroke="#a9660f" stroke-width="10" stroke-linecap="round"/>
+      <g clip-path="url(#lid)">
+        <rect width="640" height="290" fill="#fffaf2"/>
+        <g transform="translate(322 146)">
+          <circle r="122" fill="#341b0e"/><circle r="114" fill="#6b3d20"/>
+          <circle r="88" fill="none" stroke="#8d5630" stroke-width="44" stroke-dasharray="5 9"/>
+          <circle r="70" fill="none" stroke="#b0733f" stroke-width="16" stroke-dasharray="3 8"/>
+          <circle id="drawn-pupil" r="52" fill="#0c0806"/>
+          <rect x="-52" y="-66" width="22" height="40" rx="4" fill="#fff"/><circle cx="44" cy="48" r="8" fill="#fff" opacity=".6"/>
+        </g>
+        <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172L612 200C540 110 440 52 326 50C236 48 128 78 30 190Z" fill="#17130f" opacity=".2"/>
+      </g>
+      <path d="M30 158C120 40 240 12 330 14C450 18 550 84 612 172" fill="none" stroke="#17130f" stroke-width="11" stroke-linecap="round"/>
+      <path d="M30 158C100 226 200 272 318 274C420 276 520 244 612 172" fill="none" stroke="#17130f" stroke-width="4"/>
+    </svg>
+    <p id="eye-note" aria-live="polite"></p>
+    <div class="answers">
+      <button id="near" class="dark"><strong>Look at the near dot</strong><span>Yes, the pupil shrinks</span></button>
+      <button id="far"><strong>Keep looking at the wall</strong><span>No, the pupil stays wide</span></button>
+    </div>
+    <div class="ticks">
+      <label><input id="misread" type="checkbox"> Make the camera misread the third answer, and watch it recover</label>
+      <label><input id="sound" type="checkbox"> Read the questions out loud too</label>
+    </div>
+  </main>
+  <section aria-label="What the caregiver sees">
+    <h2>What the caregiver sees</h2>
+    <div class="phone"><div id="demo-screen" class="screen"></div></div>
+    <p>Simulated eye, sped up. A real answer takes about 12 seconds. The camera version is a prototype: it hasn't run on an iPhone or been answered by a real person yet.</p>
+  </section>
+</div>
+
+<!-- The real thing: the whole page is the caregiver's screen. -->
+<div id="live" hidden><div id="live-screen" class="screen"></div></div>
+<video id="video" playsinline muted></video>
+
+<script src="engine/ort.wasm.min.js"></script>
+<script src="engine/pupil.js"></script>
+<script src="sentences.js"></script>
+<script src="guesser.js"></script>
+<script src="learn.js"></script>
+<script src="voice.js"></script>
+<script src="screens.js"></script>
+<script src="conversation.js"></script>
+<script src="demo.js"></script>
+<script src="camera.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "look-out-loud",
+  "private": true,
+  "description": "Yes or no answers from one pupil, for people who can't move or speak. Student prototype.",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node tests/logic.js",
+    "test:demo": "node tests/browser.js demo",
+    "test:camera": "node tests/browser.js camera"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
