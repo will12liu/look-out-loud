@@ -2,14 +2,18 @@
 
 **It reads the size of the pupil, not where you look.**
 
-For people who are awake but can't move or speak. A phone asks yes or no questions out loud, reads each answer from the size of one pupil, and narrows 34 sentences down to the one they mean. It speaks that sentence only after three checks.
+For people who are awake but can't speak, and can't hold their eyes steady enough for an eye tracker, but can still see and change focus. Anyone who can blink or look up and down on purpose should use that first. A phone asks yes or no questions out loud, reads each answer from the size of one pupil, and narrows 34 sentences down to the one they mean. It speaks that sentence only after three checks.
 
 - **Yes:** look at a dot 15 cm away. The pupil shrinks.
 - **No:** keep looking at the far wall. The pupil stays wide.
 
 **Status, Dec 23, 2026:** the whole app works in a desktop browser with a fake camera. It has not run on an iPhone, and no real person has answered a question with it. This is a student prototype, not a medical device.
 
+Claude (AI) wrote the first version of all the code. `AI_LOG.md` lists everything we didn't write ourselves.
+
 ## Try it
+
+**https://will12liu.github.io/look-out-loud/** opens the demo. To run it on your own computer:
 
 ```
 python3 -m http.server
@@ -102,21 +106,22 @@ Run `npm install`, then `npx playwright install chromium`. `npm test` checks the
 
 - Whether a person can shrink their pupil on purpose well enough. The practice step is the first real test of that.
 - Whether it works on an iPhone: camera, sound, speed, and whether the phone gets hot. The setup screen shows the picture size, zoom and speed in small text. If it says "no camera zoom", and the picture is smaller than 4K, the phone has to be closer than 35 cm.
-- Whether it works for anyone who is paralyzed. Some people can't change focus, and then this method won't work for them.
+- Whether it works for anyone who is paralyzed. Some people can't change focus, and then this method won't work for them. Focusing up close also gets harder with age, and many people over about 45 can't focus at 15 cm. We haven't tested whether their pupil still shrinks enough.
 
 It is too slow for emergencies and does not replace a call button.
 
 ## Credits and earlier work
 
-Answering through the pupil is not our idea. What we are trying is an ordinary phone camera, dark eyes, and questions that narrow down to a whole sentence. The near and far signal and pupil answers were tested before us:
+Answering through the pupil is not our idea. What we are trying is an ordinary phone camera, dark eyes, and questions that narrow down to a whole sentence. In 2021, one stroke patient answered 8 of 10 questions correctly with this same near look. Earlier work:
 
 - Lorenzo Villalobos et al. (2021). When assistive eye tracking fails: Communicating with a brainstem-stroke patient through the pupillary accommodative response. https://doi.org/10.1016/j.bspc.2021.102515
 - Stoll et al. (2013). Pupil responses allow communication in locked-in syndrome patients. Current Biology 23(15), R647-R648. https://doi.org/10.1016/j.cub.2013.06.011
+- A 2022 study used the near look to play a game, with an infrared camera on glasses. https://www.mdpi.com/2079-9292/11/22/3713
 - Mathôt et al. (2016). The Mind-Writing Pupil. PLOS ONE 11(2), e0148805. https://doi.org/10.1371/journal.pone.0148805
 
 The eye model also learned from real photos, both sets CC BY 4.0:
 
-- Kwang-Keun Oh, clinic photos of irises. The pupil outlines are ours, fitted by a program. https://doi.org/10.5281/zenodo.4381080
+- Kwang-Keun Oh, clinic photos of irises. They came without pupil outlines. A program Claude wrote fitted them, and no person has checked them. https://doi.org/10.5281/zenodo.4381080
 - MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
 
 ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.
