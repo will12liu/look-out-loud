@@ -39,7 +39,7 @@ Run that in this folder, then open http://localhost:8000 .
 | `learn.js` | Learns yes and no from the practice answers (logistic regression), starting from a shared model |
 | `conversation.js` | The order of things: ask, narrow down, check three times, speak |
 | `camera.js` | The real eye: camera, timing and setup |
-| `demo.js` | The drawn eye |
+| `demo.js`, `eye.js` | The drawn eye: how it answers, and its iris fibers and lashes |
 | `screens.js`, `style.css` | How everything looks. The six colors are at the top of `style.css` |
 | `voice.js` | Speech and tones |
 | `engine/` | The pupil tracker, the eye model we trained, and ONNX Runtime |

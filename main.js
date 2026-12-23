@@ -15,15 +15,19 @@
     if (talk) talk.stop();
     eye = new DemoEye(demoScreen, voice);
     setAuto(auto);
+    $("demo").classList.remove("said");
     const mine = talk = new Conversation(eye, demoScreen, voice, false);
     try {
       const sentence = await mine.run();
       setAuto(false);
       eye.enable(false);
-      $("heard-lead").textContent = sentence ? "The phone says for you" : "The phone says";
+      eye.setPupil(REST_SIZE);
+      $("scene").setAttribute("class", "far");
+      $("heard-lead").textContent = sentence ? "The phone says it for you, out loud" : "The phone says";
       $("heard").textContent = sentence || "I couldn't find it.";
       $("eye-note").textContent = sentence === SENTENCES[$("thought").value].say ? "That is what you were thinking." : "";
-      if (sentence) $("demo-screen").scrollIntoView({ block: "nearest" });
+      $("demo").classList.toggle("said", !!sentence);      // the page turns yellow and the sentence fills it
+      if (sentence) $("heard").scrollIntoView({ block: "nearest" });
       if (mine === talk) talk = null;
     } catch (e) { if (e !== STOPPED) throw e; }
   }

@@ -29,9 +29,9 @@ class DemoEye {
   ask(text, fact) {
     const truth = fact(Number($("thought").value));
     const turn = ++this.turn;
-    $("heard-lead").textContent = "You hear";
+    $("heard-lead").textContent = "The phone asks";
     $("heard").textContent = text;
-    $("eye-note").textContent = truth === null ? "For your thought, either answer is fine." : `For your thought, the answer is ${truth ? "yes" : "no"}.`;
+    $("eye-note").textContent = truth === null ? "Either answer is fine for this one." : truth ? "Your answer is yes. Click the near dot." : "Your answer is no. Click the far wall.";
     this.fact = fact;
     this.lastTrace = [];
     this.screen.drawTrace([], -2, 5, "Waiting");
@@ -58,8 +58,8 @@ class DemoEye {
     this.voice.hush();
     const turn = this.turn, flip = $("misread").checked && turn === 3;
     const real = drawnTrace(near), measured = flip ? drawnTrace(!near) : real;
-    $("eye-note").textContent = near ? "You look at the near dot." : "You keep looking at the wall.";
-    $("scene").setAttribute("class", near ? "near" : "far");
+    $("eye-note").textContent = near ? "You look at the near dot..." : "You keep looking at the far wall...";
+    $("scene").setAttribute("class", near ? "near looking" : "far looking");
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, began = performance.now();
     for (let share = calm ? 1 : 0; ; share = Math.min(1, (performance.now() - began) / 1300)) {
       const upTo = Math.max(1, Math.round(share * real.length));
@@ -73,7 +73,7 @@ class DemoEye {
     this.lastTrace = measured;
     this.redraw(answer.label === "unsure" ? "Unsure" : answer.label === "yes" ? "Yes" : "No");
     if (flip) this.misreads++;
-    $("eye-note").textContent = flip ? "The camera misread that one." : near ? "Your pupil shrank." : "Your pupil stayed wide.";
+    $("eye-note").textContent = flip ? "The camera misread that one." : near ? "Your pupil shrank. That means yes." : "Your pupil stayed wide. That means no.";
     await wait(flip ? 1.5 : 0.8);
     this.busy = false;
     if (turn !== this.turn) return;
@@ -86,7 +86,10 @@ class DemoEye {
   explain() { return "The change was too small to call."; }
   breather() { return wait(1.6); }
   needsHelp() { return wait(1); }
-  setPupil(ratio) { $("drawn-pupil").setAttribute("r", (114 * ratio).toFixed(1)); }
+  setPupil(ratio) {
+    $("drawn-pupil").setAttribute("r", (IRIS * ratio).toFixed(1));
+    $("iris-inner").style.transform = `scale(${(0.35 + 0.65 * ratio / REST_SIZE).toFixed(3)})`;   // the inner fibers move with the pupil
+  }
   enable(on) {
     const at = document.activeElement;
     if (at === $("near") || at === $("far")) this.at = at;
