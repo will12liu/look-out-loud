@@ -11,7 +11,7 @@ class Conversation {
     Object.assign(this, { eye, screen, voice, live });
     this.guesser = new Guesser(SENTENCES, QUESTIONS, fits);
     this.answers = 0;
-    this.alarm = false;           // a yes to an alarm question: the caregiver should look now
+    this.alarm = "";              // a yes to an alarm question: the caregiver should look now
     this.stopped = false;
   }
 
@@ -34,7 +34,7 @@ class Conversation {
         unsure = 0;
         afterBreak();
       } else {
-        this.screen.show("unsure", { number: this.answers + 1, live: this.live, why: this.eye.explain(answer.why) });
+        this.screen.show("unsure", { number: this.answers + 1, live: this.live, alarm: this.alarm, why: this.eye.explain(answer.why) });
         this.eye.redraw();
         const paused = await this.eye.breather();
         if (this.stopped) throw STOPPED;
@@ -48,7 +48,7 @@ class Conversation {
   async confirmed(best) {
     const steps = [
       { text: `Should I say: ${SENTENCES[best].say} Yes, or no?`, want: "yes", fact: k => k === best },
-      { text: "Do you want a different sentence?", want: "no", fact: k => k !== best },
+      { text: "Did I get it wrong?", want: "no", fact: k => k !== best },
       { text: "Should I say it now?", want: "yes", fact: k => k === best },
     ];
     for (;;) {
@@ -71,16 +71,16 @@ class Conversation {
         const q = g.nextQuestion();
         const answer = await this.clearAnswer("question", { text: QUESTIONS[q].ask, top: g.top(4) }, k => fits(QUESTIONS[q], SENTENCES[k]));
         g.hear(q, answer.chance);
-        if (QUESTIONS[q].alarm && answer.label === "yes") this.alarm = true;
+        if (QUESTIONS[q].alarm && answer.label === "yes") this.alarm = QUESTIONS[q].alarm;
         continue;
       }
       const best = g.best(), sentence = SENTENCES[best].say;
       if (!await this.confirmed(best)) { g.reject(best); continue; }
-      this.screen.show("spoken", { text: sentence, answers: this.answers, misreads: this.eye.misreads });
+      this.screen.show("spoken", { text: sentence, answers: this.answers, misreads: this.eye.misreads, alarm: this.alarm });
       sayFinal(this.voice, this.screen, sentence);
       return sentence;
     }
-    this.screen.show("notFound");
+    this.screen.show("notFound", { alarm: this.alarm });
     this.voice.say("I couldn't find it. I haven't said anything for you. We can rest, or try again.");
     return null;
   }

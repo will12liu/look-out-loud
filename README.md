@@ -49,13 +49,13 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 
 **Wrong answers.** A "no" makes a sentence less likely but never impossible, so later answers can undo a mistake. An answer never counts for more than 9 to 1.
 
-**Urgent needs first.** The first question is always about breathing. A yes shows the caregiver "Check them now" straight away. Breathing, suction, pain and chest pain are offered for checking sooner than the rest.
+**Urgent needs first.** The first question is always about breathing. A yes to breathing, chest pain or throwing up shows the caregiver "Check them now" straight away. Breathing, suction, pain, chest pain and throwing up are offered for checking sooner than the rest.
 
-**A way out.** After every 10 answers it asks "Do you want me to stop asking?", for someone whose need isn't in the list.
+**A way out.** After every 10 answers it asks "Should I stop, so someone can ask you another way?", for someone who is tired or whose need isn't in the list.
 
 **Answers that don't agree.** Someone confused or half asleep can give yes and no at random. It offers a sentence only if the answers fit it at least 4 times better than coin flips would.
 
-**The final checks.** Before speaking, it asks "Should I say: ...?" and needs a yes, then "Do you want a different sentence?" and needs a no, then "Should I say it now?" and needs another yes. Doing nothing looks like a no, so the last check has to be a yes. If the caregiver pauses in the middle, the checks start over.
+**The final checks.** Before speaking, it asks "Should I say: ...?" and needs a yes, then "Did I get it wrong?" and needs a no, then "Should I say it now?" and needs another yes. Doing nothing looks like a no, so the last check has to be a yes. If the caregiver pauses in the middle, the checks start over.
 
 **Light.** Light shrinks the pupil too, and that looks the same as a yes. If the whole picture gets more than 12% brighter or darker during an answer, the app throws the answer away and asks again. The phone's automatic exposure can hide part of a change, so the room light should still stay steady.
 
@@ -68,12 +68,12 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Test | Result |
 |---|---|
 | 3,200 made-up conversations, no misreads | Always found the sentence, usually in 12 answers |
-| Same, 10% of answers misread | Usually 19 answers. No wrong sentence was spoken, gave up 7% |
-| Same, 20% misread | Usually 26 answers. Wrong sentence 0.5%, gave up 51% |
+| Same, 10% of answers misread | Usually 20 answers. No wrong sentence was spoken, gave up 7% |
+| Same, 20% misread | Usually 25 answers. Wrong sentence 0.7%, gave up 51% |
 | "It's hard to breathe", no misreads | 8 answers |
-| Nobody answering, but 10% of readings are a false yes | Something was spoken 0.4% of the time |
-| Nobody answering, 20% false yes | Something was spoken 3.2% of the time |
-| Random yes and no | Something was spoken 22% of the time, mostly "Please stop the questions". Another sentence in about 3% (separate simulation) |
+| Nobody answering, but 10% of readings are a false yes | Something was spoken 0.6% of the time |
+| Nobody answering, 20% false yes | Something was spoken 3.3% of the time |
+| Random yes and no | Something was spoken 20% of the time, mostly "Please stop the questions". Another sentence in about 3% (separate simulation) |
 | Whole session with a cartoon eye that shrinks 20% | Right sentence in about 3 minutes, including two pauses |
 | Cartoon eye that never shrinks | Refused after practice, as it should |
 | Practice replayed on 72 people's recorded resting pupils, with simulated near looks | At a 15% shrink, 85% pass practice and 56% of everyone ends with the right sentence. At 20%, 97% and 85%. With no shrink, 0.4% pass |
@@ -83,14 +83,14 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
 | The same two clips shrunk until the iris was 48 pixels wide, with noise added | Pupil sizes followed the full-size ones (correlation 0.93 or better, off by 0.004 on average). The app asks for 80 pixels, to leave room for blur |
 
-Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
+Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic, `node tests/needs.js` shows each sentence and needs that aren't in the list, and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
 
 ## Settings you can change
 
 | Choice | Where |
 |---|---|
 | The name "Look Out Loud" | `index.html` |
-| The 34 sentences and 46 questions | `sentences.js` |
+| The 34 sentences and 43 questions | `sentences.js` |
 | Practice before every session, 12 answers or 24 if it's close, and how clearly near and far must differ | top of `learn.js` |
 | 90% sure before offering a sentence | top of `guesser.js` |
 | Stops for help after 3 unreadable answers in a row | top of `conversation.js` |

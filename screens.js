@@ -7,25 +7,25 @@ const buttons = (...list) => `<div class="buttons">${list.map(([name, text, main
 const statusLine = (left, right = "") => `<div class="status"><span>${safe(left)}</span><span>${safe(right)}</span></div>`;
 const ask = (small, big) => `<div class="ask"><p>${safe(small)}</p><div class="big">${safe(big)}</div></div>`;
 const graph = `<div><svg class="graph" viewBox="0 0 290 84" role="img" aria-label="Pupil size over time"><path d="M0 42H290" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><path data-line fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="under"><span data-size></span><strong data-read></strong></div></div>`;
-const alarm = v => v.alarm ? `<p class="alarm" role="alert">They may be having trouble breathing. Check them now.</p>` : "";
+const alarm = v => v.alarm ? `<p class="alarm" role="alert">${safe(v.alarm)} Check them now. Don't wait for the app.</p>` : "";
 const speaker = `<svg viewBox="0 0 48 48" aria-hidden="true" width="56"><path d="M6 18v12h8l12 9V9L14 18Z" fill="currentColor"/><path d="M32 17q6 7 0 14M37 11q12 13 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>`;
 
 const SCREENS = {
   question: v => ["", statusLine("Asking", `Question ${v.number}`) + alarm(v) + ask("Asking out loud", v.text) + graph +
-    `<div class="list"><b>Most likely sentences</b>${v.top.map(s => `<div><span><span>${safe(s.say)}</span><span>${percent(s.chance)}%</span></span><span class="bar"><i style="width:${percent(s.chance)}%"></i></span></div>`).join("")}</div>` +
+    `<div class="list"><b>Guesses so far. They haven't said any of these.</b>${v.top.map(s => `<div><span><span>${safe(s.say)}</span><span>${percent(s.chance)}%</span></span><span class="bar"><i style="width:${percent(s.chance)}%"></i></span></div>`).join("")}</div>` +
     (v.live ? buttons(["pause", "Pause"]) : "")],
 
   check: v => ["blue", statusLine("Final check", `Question ${v.number}`) + alarm(v) + ask(["Asking before it speaks", "Asking the opposite, to be sure", "Asking one last time"][v.step], v.text) + graph +
-    `${v.step ? `<p>About to say: <b>${safe(v.sentence)}</b></p>` : ""}<div class="dots push">${[0, 1, 2].map(i => `<i${i < v.step ? ' class="done"' : ""}></i>`).join("")}</div><p>It speaks only after a yes, a no to a different one, and another yes. A camera stuck on one answer can't pass.</p>` +
+    `${v.step ? `<p>About to say: <b>${safe(v.sentence)}</b></p>` : ""}<div class="dots push">${[0, 1, 2].map(i => `<i${i < v.step ? ' class="done"' : ""}></i>`).join("")}</div><p>It speaks only after a yes, a no to "Did I get it wrong?", and another yes. It can still be wrong.</p>` +
     (v.live ? buttons(["pause", "Pause"]) : "")],
 
-  unsure: v => ["yellow", statusLine("Answer not counted", `Question ${v.number}`) + ask("Asking again", "I couldn't tell.") + (v.live ? "" : graph) +
+  unsure: v => ["yellow", statusLine("Answer not counted", `Question ${v.number}`) + alarm(v) + ask("Asking again", "I couldn't tell.") + (v.live ? "" : graph) +
     `<p>${safe(v.why)} The list of sentences hasn't changed.</p>` + (v.live ? `<div class="push"></div>` + buttons(["pause", "Pause"]) : "")],
 
-  spoken: v => ["yellow", statusLine("Spoken") + `<div class="fill">${speaker}<div class="huge">${safe(v.text)}</div><p data-silent role="alert"></p><p>Found in ${v.answers} answers${v.misreads ? `, even with ${v.misreads} misread` : ""}.</p></div>` +
+  spoken: v => ["yellow", statusLine("Spoken") + alarm(v) + `<div class="fill">${speaker}<div class="huge">${safe(v.text)}</div><p data-silent role="alert"></p><p>Found in ${v.answers} answers${v.misreads ? `, even with ${v.misreads} misread` : ""}. This can be wrong. If it's urgent, help first. If not, check with them before you act.</p></div>` +
     buttons(["again", "Say it again"], ["restart", "Next sentence", true])],
 
-  notFound: v => ["yellow", statusLine("No sentence found") + `<div class="fill"><div class="huge">I couldn't find it.</div><p>What they want to say may not be in the list, or too many answers were misread. Nothing was spoken for them.</p></div>` +
+  notFound: v => ["yellow", statusLine("No sentence found") + alarm(v) + `<div class="fill"><div class="huge">I couldn't find it.</div><p>What they want to say may not be in the list, or too many answers were misread. Nothing was spoken for them. Ask them another way, such as reading out the alphabet, or let them rest.</p></div>` +
     buttons(["restart", "Try again", true])],
 
   paused: v => ["", statusLine("Paused") + `<div class="fill"><div class="huge">Paused</div><p>${safe(v.why || "Let them rest. The answers so far are kept.")}</p></div>` + `<button class="line" data-do="restart" style="color:inherit;border-color:currentColor">Start over from question 1</button>` +
@@ -50,7 +50,7 @@ const SCREENS = {
     <p>Every eye is different, so the app learns this one before it asks anything.</p><div class="push"></div>` + buttons(["aim", "Stop"])],
 
   learned: v => v.works
-    ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye.</div><p>It could tell near from far in ${v.right} of ${v.of} practice answers, before learning anything about this person. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
+    ? ["blue", statusLine("Practice done") + `<div class="fill"><div class="huge">It can read this eye, but not perfectly.</div><p>It could tell near from far in ${v.right} of ${v.of} practice answers, before learning anything about this person. A near look shrank the pupil by ${percent(v.shrink)}%.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
     : ["yellow", statusLine("Practice done") + `<div class="fill"><div class="huge">It can't read this eye yet.</div><p>The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you found a problem with the setup, reload the page to start again." : "Check for glare on the pupil, make sure the dot is 15 cm away, and try again. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
 };
 

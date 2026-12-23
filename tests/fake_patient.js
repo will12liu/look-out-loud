@@ -12,7 +12,7 @@
     if (/looking at the wall/.test(text)) return false;
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
     if (text === "Should I say it now?") return window.OFFERED.startsWith(plan.target);
-    if (text === "Do you want a different sentence?") return !window.OFFERED.startsWith(plan.target);
+    if (text === "Did I get it wrong?") return !window.OFFERED.startsWith(plan.target);
     const q = QUESTIONS.find(q => q.ask === text);
     return q ? fits(q, SENTENCES.find(s => s.say.startsWith(plan.target))) : null;
   };
