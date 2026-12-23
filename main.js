@@ -23,6 +23,7 @@
       $("heard-lead").textContent = sentence ? "The phone says for you" : "The phone says";
       $("heard").textContent = sentence || "I couldn't find it.";
       $("eye-note").textContent = sentence === SENTENCES[$("thought").value].say ? "That is what you were thinking." : "";
+      if (sentence) $("demo-screen").scrollIntoView({ block: "nearest" });
       if (mine === talk) talk = null;
     } catch (e) { if (e !== STOPPED) throw e; }
   }

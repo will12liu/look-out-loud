@@ -69,7 +69,7 @@ class Conversation {
     while (!g.stuck()) {
       if (!g.ready()) {
         const q = g.nextQuestion();
-        const answer = await this.clearAnswer("question", { text: QUESTIONS[q].ask, top: g.top(4) }, k => fits(QUESTIONS[q], SENTENCES[k]));
+        const answer = await this.clearAnswer("question", { text: QUESTIONS[q].ask, top: g.top(4), again: g.asked.includes(q) }, k => fits(QUESTIONS[q], SENTENCES[k]));
         g.hear(q, answer.chance);
         if (QUESTIONS[q].alarm && answer.label === "yes") this.alarm = QUESTIONS[q].alarm;
         continue;

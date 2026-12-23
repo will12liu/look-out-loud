@@ -11,7 +11,7 @@ const alarm = v => v.alarm ? `<p class="alarm" role="alert">${safe(v.alarm)} Che
 const speaker = `<svg viewBox="0 0 48 48" aria-hidden="true" width="56"><path d="M6 18v12h8l12 9V9L14 18Z" fill="currentColor"/><path d="M32 17q6 7 0 14M37 11q12 13 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>`;
 
 const SCREENS = {
-  question: v => ["", statusLine("Asking", `Question ${v.number}`) + alarm(v) + ask("Asking out loud", v.text) + graph +
+  question: v => ["", statusLine("Asking", `Question ${v.number}`) + alarm(v) + ask(v.again ? "Asking again, to be sure" : "Asking out loud", v.text) + graph +
     `<div class="list"><b>Guesses so far. They haven't said any of these.</b>${v.top.map(s => `<div><span><span>${safe(s.say)}</span><span>${percent(s.chance)}%</span></span><span class="bar"><i style="width:${percent(s.chance)}%"></i></span></div>`).join("")}</div>` +
     (v.live ? buttons(["pause", "Pause"]) : "")],
 
@@ -22,7 +22,7 @@ const SCREENS = {
   unsure: v => ["yellow", statusLine("Answer not counted", `Question ${v.number}`) + alarm(v) + ask("Asking again", "I couldn't tell.") + (v.live ? "" : graph) +
     `<p>${safe(v.why)} The list of sentences hasn't changed.</p>` + (v.live ? `<div class="push"></div>` + buttons(["pause", "Pause"]) : "")],
 
-  spoken: v => ["yellow", statusLine("Spoken") + alarm(v) + `<div class="fill">${speaker}<div class="huge">${safe(v.text)}</div><p data-silent role="alert"></p><p>Found in ${v.answers} answers${v.misreads ? `, even with ${v.misreads} misread` : ""}. This can be wrong. If it's urgent, help first. If not, check with them before you act.</p></div>` +
+  spoken: v => ["yellow", statusLine("Spoken") + alarm(v) + `<div class="fill">${speaker}<div class="huge">${safe(v.text)}</div><p data-silent role="alert"></p><p>Found in ${v.answers} answers${v.misreads ? `, even with ${v.misreads} misread` : ""}. This can be wrong, so check with them. If it's urgent, help first.</p></div>` +
     buttons(["again", "Say it again"], ["restart", "Next sentence", true])],
 
   notFound: v => ["yellow", statusLine("No sentence found") + alarm(v) + `<div class="fill"><div class="huge">I couldn't find it.</div><p>What they want to say may not be in the list, or too many answers were misread. Nothing was spoken for them. Ask them another way, such as reading out the alphabet, or let them rest.</p></div>` +

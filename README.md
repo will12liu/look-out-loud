@@ -74,9 +74,9 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Nobody answering, but 10% of readings are a false yes | Something was spoken 0.6% of the time |
 | Nobody answering, 20% false yes | Something was spoken 3.3% of the time |
 | Random yes and no | Something was spoken 20% of the time, mostly "Please stop the questions". Another sentence in about 3% (separate simulation) |
-| Whole session with a cartoon eye that shrinks 20% | Right sentence in about 3 minutes, including two pauses |
+| Questions with a cartoon eye that shrinks 20%, after practice | Right sentence in about 3 minutes, including two pauses |
 | Cartoon eye that never shrinks | Refused after practice, as it should |
-| Practice replayed on 72 people's recorded resting pupils, with simulated near looks | At a 15% shrink, 85% pass practice and 56% of everyone ends with the right sentence. At 20%, 97% and 85%. With no shrink, 0.4% pass |
+| Practice replayed on 72 people's recorded resting pupils, with simulated near looks | At a 15% shrink, 85% pass practice and 56% of everyone ends with the right sentence. At 20%, 97% and 85%. With no shrink, 0.4% pass. None of these people were used to train the starter model |
 | Eye hidden halfway | Counted nothing, asked again, then stopped for help |
 | Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
 | Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
@@ -95,7 +95,7 @@ Run `npm install`, then `npx playwright install chromium`. `npm test` checks the
 | 90% sure before offering a sentence | top of `guesser.js` |
 | Stops for help after 3 unreadable answers in a row | top of `conversation.js` |
 | An answer is thrown out if the light changes by 12% | top of `camera.js` |
-| Demo starts silent | the `sound` checkbox in `index.html` |
+| Demo questions start silent. The final sentence is always spoken | the `sound` checkbox in `index.html` |
 
 ## Not known yet
 
