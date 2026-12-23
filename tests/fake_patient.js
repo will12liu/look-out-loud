@@ -58,7 +58,7 @@
     }
   };
   draw(); setInterval(() => { if (!window.FREEZE) draw(); }, 1000 / 15);
-  navigator.mediaDevices.getUserMedia = async () => {
+  MediaDevices.prototype.getUserMedia = async () => {
     if (plan.noCamera) throw new DOMException("no", "NotAllowedError");
     return c.captureStream(15);
   };

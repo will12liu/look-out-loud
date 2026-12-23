@@ -4,13 +4,23 @@ const REST_SECONDS = 6;     // looking far before each answer, same as the train
 const LOW_TONE = 500;       // the answer was read, relax
 const ANSWER_TONE = 1150;   // answer now
 const ZOOM = 2;
-const NEEDED_WIDTH = 140;   // the iris must be this many pixels wide
+const NEEDED_WIDTH = 80;    // the iris must be this many pixels wide
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
+const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
 const now = () => performance.now() / 1000;
 const CHANGED = new Error("paused or stopped while waiting");
-const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then tap Continue.";
-const CAMERA_FROZE = "The camera picture froze. If it stays frozen after Continue, reload the page.";
+const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then go on.";
+const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
+const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
+const FIND_EYE = "I can't see an eye. Point the back camera at one eye, about 35 centimeters away.";
+const SLEEPY = "This phone may lock itself. In Settings, set Auto-Lock to Never.";
+// The same reasons, for someone alone who only hears them.
+const OUT_LOUD = {
+  [SOUND_STOPPED]: "The sound stopped.",
+  [CAMERA_FROZE]: "The camera picture froze. If it stays frozen, reload the page.",
+  [SPOILED]: "I missed too many answers. Blinks, glare or changing light can do that.",
+};
 
 class CameraEye {
   constructor(voice) {
@@ -36,25 +46,29 @@ class CameraEye {
   async open() {
     if (!navigator.mediaDevices) throw new Error("Browsers only allow the camera on https pages.");
     const size = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: "environment" }, ...size },
+    const get = size => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...size } });
+    this.stream = await get(size).catch(e => {
+      if (e.name === "NotAllowedError" || e.name === "NotFoundError") throw e;
+      return get({ width: { ideal: 1920 }, height: { ideal: 1080 } });      // some cameras refuse 4K
     });
     // Use the camera's own zoom if the browser has it. If not, crop the picture.
     this.crop = ZOOM;
     const track = this.stream.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
     if (can.zoom && can.zoom.max >= ZOOM) {
-      await track.applyConstraints({ ...size, advanced: [{ zoom: ZOOM }] }).catch(() => {});
-      if (Math.abs(track.getSettings().zoom - ZOOM) < 0.05) this.crop = 1;   // some browsers ignore the request
+      const check = () => { this.crop = Math.abs(track.getSettings().zoom - ZOOM) < 0.05 ? 1 : ZOOM; };   // some browsers ignore the request
+      const zoomed = track.applyConstraints({ ...size, advanced: [{ zoom: ZOOM }] }).then(check, check);
+      await Promise.race([zoomed, wait(3)]);           // or never answer it
     }
     this.lens = `${track.label || "unknown camera"}${can.focusDistance ? `, focus from ${can.focusDistance.min} m` : ""}`;
     track.addEventListener("ended", () => { if (this.running) this.onLost("The camera was stopped by the phone. Start it again."); });
     this.video = $("video");
     this.video.srcObject = this.stream;
-    await this.video.play();
+    await Promise.race([this.video.play().catch(() => {}), wait(3)]);     // if it didn't start, loop() tries again
     if (typeof ort !== "undefined" && !this.tracker.network) {
       ort.env.wasm.wasmPaths = new URL("engine/", location.href).href;
-      await loadNetwork(ort, "engine/eye_model.onnx").then(n => { this.tracker.network = n; }, e => { this.modelError = e.message; });  // without it, the tracker uses circles
+      const loaded = loadNetwork(ort, "engine/eye_model.onnx").then(n => { if (!this.modelError) this.tracker.network = n; }, e => { this.modelError = e.message; });  // without it, the tracker uses circles
+      await Promise.race([loaded, wait(MODEL_SECONDS)]);
+      if (!this.tracker.network && !this.modelError) this.modelError = "it took too long";
     }
     this.running = true;
     this.keepAwake();
@@ -62,7 +76,10 @@ class CameraEye {
   }
 
   // Call from a tap: iPhones refuse this at other times.
-  keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {}); }
+  keepAwake() {
+    if (!navigator.wakeLock) { this.sleepy = true; return; }
+    navigator.wakeLock.request("screen").then(() => { this.sleepy = false; }, () => { this.sleepy = true; });
+  }
 
   close() {
     this.running = false;
@@ -72,11 +89,13 @@ class CameraEye {
   }
 
   async loop() {
-    let last = 0, pictureUsed = -1, newPicture = now(), problems = 0;
+    let last = 0, pictureUsed = -1, newPicture = now(), retried = 0, problems = 0, waiting = 0, light = -1, frozen = false;
     this.pictures = 0;
     const counts = "requestVideoFrameCallback" in this.video;
-    const count = () => { this.pictures++; if (this.running) this.video.requestVideoFrameCallback(count); };
-    if (counts) this.video.requestVideoFrameCallback(count);
+    const count = () => { this.pictures++; if (this.running) listen(); };
+    const listen = () => { this.video.cancelVideoFrameCallback(waiting); waiting = this.video.requestVideoFrameCallback(count); };
+    if (counts) listen();
+    const checkFrozen = t => { if (t - newPicture > 1.5 && !document.hidden) { newPicture = t; frozen = true; this.video.play().catch(() => {}); this.onHelp(CAMERA_FROZE); } };
     while (this.running) {
       await new Promise(requestAnimationFrame);
       const t = now();
@@ -84,22 +103,29 @@ class CameraEye {
       // A frozen picture would look like a steady pupil, which means "no".
       const picture = counts ? this.pictures : this.video.currentTime;
       if (picture === pictureUsed) {
-        if (t - newPicture > 0.5 && this.video.paused) this.video.play().catch(() => {});
-        if (t - newPicture > 1.5 && !document.hidden) { newPicture = t; this.video.play().catch(() => {}); this.onHelp(CAMERA_FROZE); }
+        if (t - newPicture > 0.5 && t - retried > 0.5) {
+          retried = t;
+          if (this.video.paused) this.video.play().catch(() => {});
+          if (counts) listen();                        // a pause can lose the old request
+        }
+        checkFrozen(t);
         continue;
       }
       pictureUsed = picture;
-      last = newPicture = t;
+      last = t;
       try {
         this.eye = await this.measureFrame(t);
         problems = 0;
+        // Some browsers keep handing over the same picture. With a real eye the brightness always changes a little.
+        const newest = this.light[this.light.length - 1][1];
+        if (!this.eye || newest !== light) { light = newest; newPicture = t; frozen = false; } else if (this.running) checkFrozen(t);
       } catch (e) {
         console.error(e);
         if (++problems === 10 && this.running) this.onLost(`The camera picture couldn't be read. ${e.message}`);
         continue;
       }
       this.times = this.times.filter(s => s > t - 2).concat(t);
-      if (this.running) this.onFrame(t);
+      if (this.running && !frozen) this.onFrame(t);
     }
   }
 
@@ -190,16 +216,18 @@ class CameraEye {
     const began = now();
     this.phase = "Looking far";
     this.toneAt = null;
-    const heard = await this.unlessDropped(this.voice.say(text));
+    let heard = await this.unlessDropped(this.voice.say(text));
+    if (!heard) heard = await this.unlessDropped(this.voice.say(text));     // once more before giving up
     if (!heard) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     const rested = Math.max(this.lastAnswer, began) + REST_SECONDS;
     await this.unlessDropped(wait(Math.max(0.6, rested - now())));
-    await this.unlessDropped(this.voice.wake());
-    if (!this.voice.canPlay()) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
+    if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(ANSWER_TONE);
     this.toneAt = now();
     this.phase = "Answer now";
     await this.unlessDropped(wait(SHAPE.answer_seconds));
+    // If they can't hear the low tone, they may still be looking at the dot when the next one starts.
+    if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(LOW_TONE);
     this.lastAnswer = now();
     return this.toneAt;
@@ -224,6 +252,7 @@ class CameraEye {
   async example(text) {
     const tone = await this.watch(text);
     const trace = choosePupils(this.tracker.found).filter(p => p.t > tone - 2);
+    await this.unlessDropped(wait(0.4));               // so the next words don't start over the low tone
     return { row: this.lightChanged(tone) ? null : makeFeatures(trace, tone, SHAPE), trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
   }
 
@@ -259,6 +288,8 @@ class LiveApp {
       again: () => { this.tapped(); sayFinal(voice, this.screen, this.said); },
       save: () => this.save(),
     });
+    // Any tap means someone is here, and it can bring the sound back.
+    box.addEventListener("click", () => { this.telling = null; if (this.eye) this.voice.unlock(); }, true);
     document.addEventListener("visibilitychange", () => {
       if (!this.eye || !this.eye.running) return;
       if (document.hidden) { this.pause("The screen was turned off or the app was left."); this.voice.forget(); }
@@ -270,11 +301,26 @@ class LiveApp {
   close() {
     if (this.talk) this.talk.stop();
     if (this.eye) this.eye.close();
-    this.talk = this.eye = null;
+    this.talk = this.eye = this.speaking = this.telling = null;
   }
 
   // iPhones only allow sound and a screen that stays on right after a tap.
-  tapped() { this.voice.unlock(); this.eye.keepAwake(); }
+  tapped() { this.speaking = null; this.voice.unlock(); this.eye.keepAwake(); }
+
+  // Gives back whether it was spoken to the end. If the phone couldn't say it, it beeps.
+  async speak(text) {
+    const mine = this.speaking = {}, heard = await this.voice.say(text);
+    if (mine !== this.speaking) return false;          // something newer took over
+    this.speaking = null;
+    if (!heard) await this.voice.alert();
+    return heard;
+  }
+
+  // For things they have to act on: three times, or until someone taps.
+  async tell(text) {
+    const mine = this.telling = {};
+    for (let i = 0; i < 3 && mine === this.telling; i++) { await this.speak(text); await wait(8); }
+  }
 
   async startCamera() {
     if (this.starting) return;
@@ -284,20 +330,25 @@ class LiveApp {
     const problem = this.screen.find("problem");
     problem.textContent = "Starting the camera…";
     problem.scrollIntoView({ block: "center" });
+    this.stops = 0;
+    this.warned = false;
+    if (this.alone) this.speak("Starting. If the phone asks, allow the camera. Then put it on the stand, with the back camera facing one eye.");
+    const still = setInterval(() => { if (this.alone && !this.speaking) this.speak("Still starting. Please wait."); }, 10000);
     const eye = new CameraEye(this.voice);
     eye.keepAwake();                    // right after the tap, before the camera question
     eye.model = this.model || null;     // the phone stopped the camera: keep what practice taught
     this.model = null;
     eye.onFrame = t => { if (this.eye === eye) this.everyFrame(t); };
     eye.onHelp = why => { if (this.eye === eye) this.pause(why); };
-    eye.onLost = why => { if (this.eye === eye) { const model = eye.model; this.open(); this.model = model; this.screen.find("problem").textContent = why; } };
+    eye.onLost = why => { if (this.eye === eye) { const model = eye.model; this.open(); this.model = model; this.screen.find("problem").textContent = why; this.tell(why); } };
     try {
       await eye.open();
     } catch (e) {
       eye.close();
-      problem.textContent = e.name === "NotAllowedError" ? "The camera is blocked. Allow it for this page in the browser's settings, then try again." : e.name === "NotFoundError" ? "No camera found. Open this page on a phone, or go back to the demo." : `The camera didn't start. ${e.message}`;
+      problem.textContent = e.name === "NotAllowedError" ? "The camera is blocked. Allow it for this page in the browser's settings, then try again." : ["NotFoundError", "OverconstrainedError"].includes(e.name) ? "No camera found. Open this page on a phone, or go back to the demo." : `The camera didn't start. ${e.message}`;
+      if (this.alone) this.tell(problem.textContent);
       return;
-    } finally { this.starting = false; }
+    } finally { this.starting = false; clearInterval(still); }
     if (location.hash !== "#camera") return eye.close();   // they left while it was starting
     this.eye = eye;
     this.aim();
@@ -310,11 +361,16 @@ class LiveApp {
       if (t - (this.checkedAt || 0) < 0.5) return;
       this.checkedAt = t;
       const h = eye.health(), checks = [
-        [h.found, "Eye found", "Looking for an eye. Center one eye in the picture."],
+        [h.found, "Eye found", "Looking for an eye. Center one eye in the picture.", FIND_EYE],
         [h.width >= NEEDED_WIDTH, "Close enough", "Move the phone closer."],
         [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
       ];
-      if (this.alone) this.guide(t, checks.find(([ok]) => !ok));
+      if (this.alone) {
+        if (!this.voice.canPlay()) this.voice.wake();
+        const more = [[this.voice.canPlay(), "", "The sound stopped. Tap the phone's screen."], [eye.tracker.network, "", "The eye model didn't load. Reload the page."], [!eye.sleepy || this.warned, "", SLEEPY]];
+        this.guide(t, [...more, ...checks].find(([ok]) => !ok));
+      }
+      if (eye.sleepy) checks.push([false, "", SLEEPY]);
       if (h.speed < 8) checks.push([false, "", "This phone is running slowly, so answers may be less reliable."]);
       if (!eye.tracker.network) checks.push([false, "", "The eye model didn't load, so a weaker method is in use. Close this tab and open it again."]);
       screen.find("facts").textContent = h.facts;
@@ -330,31 +386,44 @@ class LiveApp {
   // For someone doing this alone, who can't see the screen: says what to fix,
   // then starts practice once everything has been fine for 3 seconds.
   guide(t, problem) {
-    const text = problem ? problem[2] : "";
-    if (text !== this.guiding) { this.guiding = text; this.guidingSince = t; this.guideAgain = 0; }
-    if (t - this.guidingSince < (text ? 2 : 3) || t < this.guideAgain) return;
-    this.guideAgain = t + (text ? 9 : Infinity);
-    if (text) { this.voice.say(text); return; }
-    const mine = this.countdown = {};
-    this.voice.say("I can see your pupil. Keep your head still. Look at the wall. Practice starts now. After each high tone, do what I said, until the low tone.").then(() => {
-      if (mine === this.countdown && this.alone && this.screen.name === "aim") this.learn();
+    const text = problem ? problem[3] || problem[2] : "";
+    if (text !== this.guiding) { this.guiding = text; this.guidingSince = t; }
+    if (this.speaking) return;                         // never talk over itself
+    const steady = t - this.guidingSince, quiet = t - this.guidedAt, same = text === this.guided;
+    if (quiet < (!same ? 1.5 : this.repeats < 6 ? 6 : 20)) return;
+    if (steady < (text ? 2 : 3) && !(text && quiet > 8)) return;     // if it keeps changing, say the newest one anyway
+    this.repeats = same ? this.repeats + 1 : 0;
+    this.guided = text;
+    if (text === SLEEPY) this.warned = true;
+    this.speak(text || "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice starts now.").then(heard => {
+      this.guidedAt = now();
+      // Only if they heard it, and the eye didn't get lost while it was talking.
+      if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.learn();
     });
   }
 
   aim(note) {
-    this.countdown = null;
-    if (this.learning) { this.learning = false; this.eye.cancel(); }
-    if (note && this.alone) { this.alone = false; this.voice.say(note); }
+    if (this.learning) { this.learning = false; this.speaking = null; this.eye.cancel(); }
+    this.guiding = this.guided = null;
+    this.guidedAt = now();
     this.screen.show("aim", { learned: !!(this.talk || this.eye.model), note });
+  }
+
+  // Practice can't go on. Someone alone hears why, and guide() starts it again when all is well.
+  stopPractice(why) {
+    this.aim(why);
+    if (!this.alone) { this.speak("Practice stopped. I need help from your caregiver."); return; }
+    if (++this.stops < 4) { this.speak(`Practice stopped. ${OUT_LOUD[why] || why}`); return; }
+    this.alone = false;
+    this.tell("Practice keeps stopping. Please look at the screen.");
   }
 
   async learn() {
     this.tapped();
     if (this.talk) { this.talk.stop(); this.talk = null; }
-    this.countdown = null;
     const { eye } = this, mine = this.learning = {};
     const todo = [], rows = [], labels = [], traces = [];
-    let missed = 0, of = 0, result = null;
+    let missed = 0, unread = "", of = 0, result = null;
     const addRound = () => {
       for (let i = 0; i < PRACTICE.EACH; i++) todo.push(1, 0);
       todo.sort(() => Math.random() - 0.5);
@@ -366,8 +435,9 @@ class LiveApp {
         const yes = todo.shift();
         const text = yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
         this.screen.show("practice", { text, done: rows.length, of });
-        const { row, trace } = await eye.example(text);
+        const { row, trace } = await eye.example(unread + text);
         if (mine !== this.learning) return;
+        unread = row ? "" : "I couldn't read that one. ";
         if (row) {
           rows.push(row); labels.push(yes); traces.push(trace);
           if (todo.length) continue;
@@ -379,14 +449,18 @@ class LiveApp {
           continue;
         }
         todo.push(yes);                                     // blinks or a light change: try this one again later
-        if (++missed === 5) return this.aim("Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.");
+        if (++missed === 5) return this.stopPractice(SPOILED);
+        for (let i = 0; i < 5 && this.alone && !eye.health().found; i++) {
+          await eye.unlessDropped(this.speak(FIND_EYE));
+          await eye.unlessDropped(wait(4));
+        }
       }
     } catch (e) { if (e !== CHANGED) throw e; return; }
     this.learning = false;
     this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
     if (!result.works) this.refused = (this.refused || 0) + 1;
     eye.model = result.works ? result.model : null;
-    if (this.alone) this.voice.say(result.works ? "Practice is done. It can read your eye." : "Practice is done. It can't read your eye yet. Look at the screen.");
+    if (this.alone) this.tell(result.works ? "Practice is done. It can read your eye. Look at the screen." : "Practice is done. It can't read your eye yet. Look at the screen.");
     this.alone = false;       // from here on, they can read the screen
     this.screen.show("learned", { ...result, last: this.refused >= PRACTICE.TRIES });
   }
@@ -400,15 +474,16 @@ class LiveApp {
   }
 
   pause(why) {
-    if (this.learning) { this.alone = false; this.aim(why); this.voice.say("Practice stopped. I need help from your caregiver."); return; }
+    if (this.learning) return this.stopPractice(why);
     if (this.screen.name === "aim" && why === CAMERA_FROZE) {
       this.screen.find("checks").innerHTML = this.checksShown = "<div>The camera picture is frozen. Wait a few seconds. If it stays frozen, reload the page.</div>";
+      if (this.alone) this.guide(now(), [false, "", OUT_LOUD[CAMERA_FROZE]]);
       return;
     }
     if (!this.talk || this.eye.resumed) return;
     this.eye.pause();
     this.screen.show("paused", { why });
-    this.voice.say(why ? "Paused. I need help from your caregiver." : "Paused. You can rest.");
+    if (why) this.tell("Paused. I need help from your caregiver."); else this.speak("Paused. You can rest.");
   }
   resume() {
     if (!this.eye.resumed) return this.eye.model && this.begin();

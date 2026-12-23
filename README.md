@@ -24,7 +24,7 @@ Run that in this folder, then open http://localhost:8000 .
 
 1. Put the iPhone on a stand, back camera facing one eye, 35 cm away. The caregiver sees the screen.
 2. Fix a dot 15 cm from the eye, out of the camera's way. Put one lamp to the side.
-3. Aim until all three checks pass.
+3. Aim until all three checks pass. Testing alone? Tick "I'm alone" before starting. The phone then says out loud how to aim, and starts practice by itself. Three beeps mean: look at the screen.
 4. Practice for about 2 and a half minutes: 6 near looks and 6 far looks, in random order. If it's a close call, it asks for 12 more. The app starts from a shared starter model and adjusts it to this eye. If it can't tell near from far, it says so and won't ask questions, and it stops offering after three tries.
 5. Ask. Each question takes about 11 to 13 seconds.
 
@@ -60,7 +60,7 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 
 **When it stops by itself.** It pauses instead of guessing if the picture freezes, if the phone's sound stops, if a question couldn't be spoken, or after 3 unreadable answers in a row.
 
-**The eye model.** `engine/eye_model.onnx` was trained by us on drawn eyes only. A version trained for longer did about the same on a dark brown eye, but was off by 8.7 pixels of 35 on a public clip of an amber eye, against 0.7 for this one, so it isn't used. To try a new model, replace the file. Nothing else changes.
+**The eye model.** We trained `engine/eye_model.onnx` on drawn eyes and 585 real eye photos (credits below). On photos of 15 people it had never seen, it was off by 0.013 of the iris size on average. The version trained only on drawn eyes was off by 0.042. It also says how much it doubts each reading, and `engine/pupil.js` skips the doubtful ones, so always replace those two files together.
 
 ## What was tested
 
@@ -80,8 +80,9 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
 | Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
 | Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
+| The same two clips shrunk until the iris was 48 pixels wide, with noise added | Pupil sizes followed the full-size ones (correlation 0.93 or better, off by 0.004 on average). The app asks for 80 pixels, to leave room for blur |
 
-Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/browser.js` with `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
+Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
 
 ## Settings you can change
 
@@ -98,7 +99,7 @@ Run `npm install`, then `npx playwright install chromium`. `npm test` checks the
 ## Not known yet
 
 - Whether a person can shrink their pupil on purpose well enough. The practice step is the first real test of that.
-- Whether it works on an iPhone: camera, sound, speed, and whether the phone gets hot. The setup screen shows the picture size, zoom and speed in small text. If it says "no camera zoom", the phone may have to be closer than 35 cm.
+- Whether it works on an iPhone: camera, sound, speed, and whether the phone gets hot. The setup screen shows the picture size, zoom and speed in small text. If it says "no camera zoom", and the picture is smaller than 4K, the phone has to be closer than 35 cm.
 - Whether it works for anyone who is paralyzed. Some people can't change focus, and then this method won't work for them.
 
 It is too slow for emergencies and does not replace a call button.
@@ -110,5 +111,10 @@ Answering through the pupil is not our idea. What we are trying is an ordinary p
 - Lorenzo Villalobos et al. (2021). When assistive eye tracking fails: Communicating with a brainstem-stroke patient through the pupillary accommodative response. https://doi.org/10.1016/j.bspc.2021.102515
 - Stoll et al. (2013). Pupil responses allow communication in locked-in syndrome patients. Current Biology 23(15), R647-R648. https://doi.org/10.1016/j.cub.2013.06.011
 - Mathôt et al. (2016). The Mind-Writing Pupil. PLOS ONE 11(2), e0148805. https://doi.org/10.1371/journal.pone.0148805
+
+The eye model also learned from real photos, both sets CC BY 4.0:
+
+- Kwang-Keun Oh, pupil photos with outlines. https://doi.org/10.5281/zenodo.4381080
+- MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
 
 ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.

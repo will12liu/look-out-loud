@@ -12,6 +12,7 @@
 const IRIS_R = 90, HALF = 170, SIDE = 340, SEARCH_WIDTH = 240, FPS = 15;
 const rad = d => d * Math.PI / 180;
 const NET = 128;                 // the network's picture is 128 x 128
+const DOUBT = 0.05;              // a reading the network doubts more than this is not used
 const range = (start, stop, step) => {
   const out = [];
   for (let i = 0; start + i * step < stop - 1e-9; i++) out.push(start + i * step);
@@ -165,12 +166,13 @@ async function loadNetwork(ort, address) {
   const session = await ort.InferenceSession.create(address, { executionProviders: ["wasm"] });
   return async image => {
     const out = await session.run({ image: new ort.Tensor("float32", image, [1, 3, NET, NET]) });
-    return out.iris_pupil.data;
+    return { chances: out.iris_pupil.data, doubt: out.expected_error.data[0] };
   };
 }
 
 // The network gives every pixel a chance of being iris and of being pupil.
 // Counting the likely pixels gives both areas, and area = pi * radius squared.
+// It also says its doubt: how far off it thinks its own size may be.
 async function networkPupil(network, channels, iris) {
   const image = new Float32Array(3 * NET * NET);
   // Like Python's round(): a half goes to the even number.
@@ -182,14 +184,14 @@ async function networkPupil(network, channels, iris) {
       total += round(channels[c][clamp(top + 2 * y + dy, 0, SIDE - 1) * SIDE + clamp(left + 2 * x + dx, 0, SIDE - 1)]);
     image[(c * NET + y) * NET + x] = total / 4 / 255;
   }
-  const chances = await network(image);
+  const { chances, doubt } = await network(image);
   let irisPixels = 0, pupilPixels = 0, sumX = 0, sumY = 0;
   for (let i = 0; i < NET * NET; i++) {
     if (chances[i] > 0.5) irisPixels++;
     if (chances[NET * NET + i] > 0.5) { pupilPixels++; sumX += i % NET; sumY += Math.floor(i / NET); }
   }
   if (irisPixels < 1000 || pupilPixels < 40) return null;
-  return { size: Math.sqrt(pupilPixels / irisPixels),
+  return { doubt, size: Math.sqrt(pupilPixels / irisPixels),
            center: [(2 * sumX / pupilPixels + 0.5 - 127.5) / iris.r, (2 * sumY / pupilPixels + 0.5 - 127.5) / iris.r] };
 }
 
@@ -244,7 +246,7 @@ async function measure(getArea, width, height, eye, network, reach = 40) {
 }
 
 // In a real eye, the pupil is well inside the iris and near its middle.
-const believable = m => m !== null && m.size < 0.7 && Math.hypot(...m.center) < 0.2;
+const believable = m => m !== null && m.size < 0.7 && Math.hypot(...m.center) < 0.2 && m.doubt < DOUBT;
 
 // measure(), plus a check that the circle it found really is the iris. In light
 // eyes the pupil can be mistaken for it. See measure_iris in tracker.py.
@@ -252,11 +254,11 @@ async function measureIris(getArea, width, height, eye, network, reach = 40) {
   const m = await measure(getArea, width, height, eye, network, reach);
   if (m) m.reach = reach;
   if (!network || m === null || believable(m)) return m;
-  const r = m.eye[2], x = m.eye[0] + m.center[0] * r, y = m.eye[1] + m.center[1] * r;
+  const [x, y, r] = m.eye;
   let best = null;
   for (const k of [1.6, 2.1, 2.8]) {
-    const t = await measure(getArea, width, height, [x, y, m.size * r * k], network, 8);
-    if (believable(t) && (!best || t.irisEdge > best.irisEdge)) best = { ...t, reach: 8 };
+    const t = await measure(getArea, width, height, [x, y, r * k], network, 8);
+    if (believable(t) && (!best || t.doubt < best.doubt)) best = { ...t, reach: 8 };
   }
   return best;
 }
