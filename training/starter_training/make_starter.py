@@ -3,7 +3,7 @@
     python starter_training/make_starter.py
 
 IMPORTANT: the "yes" answers here are SIMULATED. The resting pupils are real
-(131 people looking at nothing special), but the near looks are added by the code
+(132 people looking at nothing special), but the near looks are added by the code
 below. So the score says how well the model finds a shrink like the ones we made
 up. It does not say how well it works on a real person looking near.
 

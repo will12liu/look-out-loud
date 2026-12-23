@@ -2,8 +2,8 @@
 
 The idea: a circle's edge is a place where brightness jumps.
   1. The iris is dark and has white on its left and right. Find that first.
-  2. The pupil is a slightly darker circle inside the iris. If eye_model.onnx
-     is in this folder, a small neural network colors in the pupil. If not, try
+  2. The pupil is a slightly darker circle inside the iris. If
+     ../engine/eye_model.onnx is there, a small neural network colors in the pupil. If not, try
      many circles and keep the one with the biggest jump across its edge.
   3. One frame can be fooled by a reflection, so use its neighbors too.
   4. Report pupil radius / iris radius. A ratio does not change when the
