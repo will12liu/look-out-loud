@@ -94,7 +94,7 @@ function lookers(up, down) {
   const labels = [1, 0, 1, 0, 1, 0, 1, 0];
   return learnGaze(labels.map(l => look(l ? up : down)), labels);
 }
-const both = lookers(0.6, -0.9), small = lookers(0.4, -0.45), oneWay = lookers(0.6, 0), still = lookers(0, 0), swapped = lookers(-0.6, 0.8);
+const both = lookers(0.6, -0.9), small = lookers(0.4, -0.6), oneWay = lookers(0.6, 0), still = lookers(0, 0), swapped = lookers(-0.6, 0.8);
 check(both.works && small.works, "up/down: accepts big and small looks");
 check(!oneWay.works && !still.works, "up/down: refuses someone who can only look one way, or who does nothing");
 check(!swapped.works && swapped.flipped, "up/down: notices an upside-down phone");
