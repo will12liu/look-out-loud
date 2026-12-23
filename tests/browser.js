@@ -1,4 +1,4 @@
-// node tests/browser.js camera|breaks|refuse|close|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, refuse: { shrink: 0 }, close: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -62,6 +62,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     await page.addInitScript(`window.PLAN_CHOICES = ${JSON.stringify(plans[name])}`);
     await page.addInitScript({ path: path.join(__dirname, "fake_patient.js") });
     await page.goto(address + "#camera");
+    if (name === "alone") await page.check("[data-alone]");
     await snap("intro");
     await press("camera");
     if (name === "blocked") {
@@ -72,6 +73,15 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       check(await page.evaluate(() => document.querySelectorAll(".checks .ok").length >= 3), "aiming screen finds the eye");
       await snap("aim");
       if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; });   // to save time
+      if (name === "alone") {
+        await see("Practice 1 of 12", 30);
+        const said = await texts();
+        check(said.some(t => t.startsWith("I can see your pupil")) && said.at(-1).startsWith("At the tone"), "says it is ready, then starts practice by itself");
+        await press("aim");
+        await page.waitForTimeout(8000);
+        check((await page.innerText("#live-screen")).includes("Put their eye"), "and doesn't restart after someone taps Stop");
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
       if (name === "close") await page.evaluate(() => {      // a close call, then a refusal, three times
         PRACTICE.EACH = 1;
         const real = learnEye;

@@ -22,8 +22,8 @@ class CameraEye {
     this.misreads = 0;        // unknown with a real eye, so never shown
     this.times = [];
     this.light = [];          // [time, brightness of the whole picture]
-    this.full = document.createElement("canvas");
-    this.fullPen = this.full.getContext("2d", { willReadFrequently: true });
+    this.piece = document.createElement("canvas");
+    this.piecePen = this.piece.getContext("2d", { willReadFrequently: true });
     this.tiny = document.createElement("canvas");
     this.tinyPen = this.tiny.getContext("2d", { willReadFrequently: true });
     this.dot = document.createElement("canvas");
@@ -103,24 +103,33 @@ class CameraEye {
     }
   }
 
+  // The part of the camera picture in use: all of it, or the middle if the camera can't zoom.
+  view() {
+    const { videoWidth, videoHeight } = this.video, w = Math.round(videoWidth / this.crop), h = Math.round(videoHeight / this.crop);
+    return { left: Math.round((videoWidth - w) / 2), top: Math.round((videoHeight - h) / 2), w, h };
+  }
+
   measureFrame(t) {
-    const { video, full, fullPen, tiny, tinyPen, tracker } = this;
-    const w = Math.round(video.videoWidth / this.crop), h = Math.round(video.videoHeight / this.crop);
-    if (full.width !== w || full.height !== h) {
-      full.width = w; full.height = h;
+    const { video, piece, piecePen, tiny, tinyPen, tracker } = this, { left, top, w, h } = this.view();
+    if (tiny.width !== SEARCH_WIDTH || tiny.height !== Math.round(h * SEARCH_WIDTH / w)) {
       tiny.width = SEARCH_WIDTH; tiny.height = Math.round(h * SEARCH_WIDTH / w);
     }
-    fullPen.drawImage(video, (video.videoWidth - w) / 2, (video.videoHeight - h) / 2, w, h, 0, 0, w, h);
-    this.dotPen.drawImage(full, 0, 0, 16, 16);
+    this.dotPen.drawImage(video, left, top, w, h, 0, 0, 16, 16);
     const pixels = this.dotPen.getImageData(0, 0, 16, 16).data;
     this.light = this.light.filter(p => p[0] > t - 10);
     this.light.push([t, pixels.reduce((sum, v, i) => i % 4 === 3 ? sum : sum + v, 0)]);
     let small = null;
     if (tracker.wantsSmall()) {
-      tinyPen.drawImage(full, 0, 0, tiny.width, tiny.height);
+      tinyPen.drawImage(video, left, top, w, h, 0, 0, tiny.width, tiny.height);
       small = tinyPen.getImageData(0, 0, tiny.width, tiny.height);
     }
-    return tracker.addFrame((x, y, aw, ah) => fullPen.getImageData(x, y, aw, ah).data, w, h, t, small);
+    // Copies only the part around the eye. A whole 4K picture 15 times a second is a lot for a phone.
+    const getArea = (x, y, aw, ah) => {
+      if (piece.width < aw || piece.height < ah) { piece.width = Math.max(piece.width, aw); piece.height = Math.max(piece.height, ah); }
+      piecePen.drawImage(video, left + x, top + y, aw, ah, 0, 0, aw, ah);
+      return piecePen.getImageData(0, 0, aw, ah).data;
+    };
+    return tracker.addFrame(getArea, w, h, t, small);
   }
 
   // Light shrinks the pupil too, and that looks the same as a near look.
@@ -148,15 +157,15 @@ class CameraEye {
   }
 
   drawView(canvas) {
-    const pen = canvas.getContext("2d"), side = canvas.width, { full } = this;
+    const pen = canvas.getContext("2d"), side = canvas.width, { video } = this, { left, top, w, h } = this.view();
     pen.fillStyle = "#000"; pen.fillRect(0, 0, side, side);
     if (!this.eye) {               // no eye yet: show everything, to help aim
-      const s = side / Math.max(full.width, full.height);
-      pen.drawImage(full, (side - full.width * s) / 2, (side - full.height * s) / 2, full.width * s, full.height * s);
+      const s = side / Math.max(w, h);
+      pen.drawImage(video, left, top, w, h, (side - w * s) / 2, (side - h * s) / 2, w * s, h * s);
       return;
     }
     const [x, y, r] = this.eye.eye, reach = r * 2;
-    pen.drawImage(full, x - reach, y - reach, 2 * reach, 2 * reach, 0, 0, side, side);
+    pen.drawImage(video, left + x - reach, top + y - reach, 2 * reach, 2 * reach, 0, 0, side, side);
     const trace = this.tracker.recent(1), latest = trace.length ? trace[trace.length - 1].ratio : null;
     pen.lineWidth = 3;
     for (const [size, color] of [[1, "#a9c8ff"], [latest, "#ffc83d"]]) if (size) {
@@ -241,7 +250,7 @@ class LiveApp {
     this.screen = new Screen(box, {
       demo: () => { location.hash = ""; },
       camera: () => this.startCamera(),
-      aim: () => this.aim(),
+      aim: () => { this.alone = false; this.aim(); },
       learn: () => this.learn(),
       begin: () => this.begin(),
       restart: () => this.begin(),
@@ -271,6 +280,7 @@ class LiveApp {
     if (this.starting) return;
     this.voice.unlock();
     this.starting = true;
+    this.alone = this.screen.find("alone").checked;
     const problem = this.screen.find("problem");
     problem.textContent = "Starting the camera…";
     problem.scrollIntoView({ block: "center" });
@@ -304,6 +314,7 @@ class LiveApp {
         [h.width >= NEEDED_WIDTH, "Close enough", "Move the phone closer."],
         [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
       ];
+      if (this.alone) this.guide(t, checks.find(([ok]) => !ok));
       if (h.speed < 8) checks.push([false, "", "This phone is running slowly, so answers may be less reliable."]);
       if (!eye.tracker.network) checks.push([false, "", "The eye model didn't load, so a weaker method is in use. Close this tab and open it again."]);
       screen.find("facts").textContent = h.facts;
@@ -316,14 +327,31 @@ class LiveApp {
     }
   }
 
+  // For someone doing this alone, who can't see the screen: says what to fix,
+  // then starts practice once everything has been fine for 3 seconds.
+  guide(t, problem) {
+    const text = problem ? problem[2] : "";
+    if (text !== this.guiding) { this.guiding = text; this.guidingSince = t; this.guideAgain = 0; }
+    if (t - this.guidingSince < (text ? 2 : 3) || t < this.guideAgain) return;
+    this.guideAgain = t + (text ? 9 : Infinity);
+    if (text) { this.voice.say(text); return; }
+    const mine = this.countdown = {};
+    this.voice.say("I can see your pupil. Keep your head still. Look at the wall. Practice starts now. After each high tone, do what I said, until the low tone.").then(() => {
+      if (mine === this.countdown && this.alone && this.screen.name === "aim") this.learn();
+    });
+  }
+
   aim(note) {
+    this.countdown = null;
     if (this.learning) { this.learning = false; this.eye.cancel(); }
+    if (note && this.alone) { this.alone = false; this.voice.say(note); }
     this.screen.show("aim", { learned: !!(this.talk || this.eye.model), note });
   }
 
   async learn() {
     this.tapped();
     if (this.talk) { this.talk.stop(); this.talk = null; }
+    this.countdown = null;
     const { eye } = this, mine = this.learning = {};
     const todo = [], rows = [], labels = [], traces = [];
     let missed = 0, of = 0, result = null;
@@ -358,6 +386,8 @@ class LiveApp {
     this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
     if (!result.works) this.refused = (this.refused || 0) + 1;
     eye.model = result.works ? result.model : null;
+    if (this.alone) this.voice.say(result.works ? "Practice is done. It can read your eye." : "Practice is done. It can't read your eye yet. Look at the screen.");
+    this.alone = false;       // from here on, they can read the screen
     this.screen.show("learned", { ...result, last: this.refused >= PRACTICE.TRIES });
   }
 
@@ -370,7 +400,7 @@ class LiveApp {
   }
 
   pause(why) {
-    if (this.learning) { this.aim(why); this.voice.say("Practice stopped. I need help from your caregiver."); return; }
+    if (this.learning) { this.alone = false; this.aim(why); this.voice.say("Practice stopped. I need help from your caregiver."); return; }
     if (this.screen.name === "aim" && why === CAMERA_FROZE) {
       this.screen.find("checks").innerHTML = this.checksShown = "<div>The camera picture is frozen. Wait a few seconds. If it stays frozen, reload the page.</div>";
       return;

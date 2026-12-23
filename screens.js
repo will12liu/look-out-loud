@@ -39,6 +39,7 @@ const SCREENS = {
       <li>Tell them: <b>wait for the high tone. Then look at the dot for yes, or keep looking at the wall for no, until the low tone.</b></li>
       <li>Tell them it will offer to stop every 10 questions.</li></ol>
     <p>No pictures are saved or sent anywhere. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
+    <label class="alone"><input type="checkbox" data-alone> I'm alone. Tell me out loud how to aim, then start practice by yourself.</label>
     <p data-problem role="alert"></p><div class="push"></div>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])],
 
   aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">Put their eye in the middle</div>${v.note ? `<p>${safe(v.note)}</p>` : ""}<canvas class="view" data-view width="400" height="400" aria-label="Camera view of the eye"></canvas><div class="checks" data-checks></div><p class="tiny" data-facts></p><div class="push"></div>` +

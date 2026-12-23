@@ -99,3 +99,6 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
 #scene.far .to-far, #scene.near .to-near { stroke: #a9660f; stroke-width: 5; stroke-dasharray: none; opacity: 1; }
 
 .alarm { padding: 12px 14px; border-radius: 10px; font-weight: 700; color: var(--ink); background: var(--yellow); }
+
+.alone { display: flex; gap: 12px; align-items: center; min-height: 44px; font-weight: 600; }
+.alone input { width: 24px; height: 24px; flex: none; }
