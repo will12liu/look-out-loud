@@ -249,7 +249,10 @@ class CameraEye {
 
   // Not for near/far: remember where the eye is while it rests.
   noteHome() {
-    const seen = this.tracker.found.filter(f => f.m && f.t > now() - 1).map(f => f.m.eye), off = this.gaze.offCenter();
+    const seen = this.tracker.found.filter(f => f.m && f.t > now() - 1).map(f => f.m.eye), { off: was } = this.gaze;
+    let off = this.gaze.offCenter();
+    // Already off last time, and the eye hasn't moved since: then this is their straight ahead. Otherwise one wrong reading would spoil every answer after it.
+    if (was && off !== null && Math.abs(off - was) <= STRAY) off = 0;
     // For example, still looking up from the last answer. If that can't be told, don't trust it either.
     this.strayed = off === null ? !!this.gaze.home && this.gaze.found.length > 0 : Math.abs(off) > STRAY;
     this.gaze.setHome(seen.length ? [0, 1, 2].map(i => middle(seen.map(eye => eye[i]))) : null, this.strayed && off || 0);

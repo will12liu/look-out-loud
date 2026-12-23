@@ -33,6 +33,9 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
   const press = async what => { await page.waitForTimeout(600); await page.click(`[data-do=${what}]`); };   // new buttons ignore taps for half a second
   const see = (text, seconds) => page.waitForFunction(t => document.body.innerText.includes(t), text, { timeout: seconds * 1000 });
   const texts = () => page.evaluate(() => HEARD);
+  process.on("exit", () => { if (failed || !finished) console.log("     last on screen: " + shown); });
+  let shown = "", finished = false;
+  const looking = setInterval(async () => { shown = (await page.innerText("body").catch(() => shown)).replace(/\s+/g, " ").slice(0, 400); }, 1000);
 
   if (name === "demo") {
     await page.goto(address);
@@ -111,7 +114,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         await see("Is it about your breathing?", 40);
         const later = await texts();
         check(later.some(t => t.endsWith("Questions start now.")), "aims again before the questions, then asks by itself");
-        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+        finished = true; await browser.close(); server.close(); process.exit(failed ? 1 : 0);
       }
       if (name === "close") await page.evaluate(() => {      // a close call, then a refusal, three times
         PRACTICE.EACH = 1;
@@ -223,6 +226,8 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
     }
   }
   check(!errors.length, `no errors on the page ${errors.slice(0, 3).join(" | ")}`);
+  finished = true;
+  clearInterval(looking);
   await browser.close();
   server.close();
   process.exit(failed ? 1 : 0);
