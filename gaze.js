@@ -12,7 +12,8 @@ const PATCH_R = 16;                     // the iris radius in the small picture
 const PATCH = 160;                      // its width and height: 5 iris radiuses each way
 const MIDDLE = PATCH / 2;
 const LOOK_UP_DOWN = 1.5, LOOK_SIDE = 1.2;   // how far to search for the iris
-const HEAD_REACH = 1.0;                 // how far to search for the skin
+const HEAD_REACH = 1.0;                 // how far to search for the skin, from where it was in the last picture
+const HEAD_FAR = 3;                     // the head moved further than this: stop trusting it
 const FAINT = 8;                        // the iris edge must be at least this much darker than the white
 const FADED = 0.25;                     // and at least this share of how clear it was at rest
 const SAME_SKIN = 0.75;                 // below this match, the head turned or something is in the way
@@ -112,10 +113,14 @@ class GazeTracker {
   constructor() { this.home = null; this.rest = null; this.found = []; }
 
   // eye is [x, y, radius] in camera pixels, while they rest. Everything is compared with this.
-  setHome(eye) { this.home = eye; this.rest = null; this.found = []; }
+  setHome(eye) { this.home = eye; this.rest = null; this.found = []; this.drift = [0, 0]; }
 
   // The square of the camera picture that addPatch wants, shrunk to PATCH x PATCH.
-  square() { const [x, y, r] = this.home, half = MIDDLE / PATCH_R * r; return [x - half, y - half, 2 * half]; }
+  // It moves along with the head, so a slow slide never leaves the picture.
+  square() {
+    const [x, y, r] = this.home, scale = r / PATCH_R, half = MIDDLE * scale;
+    return [x + this.drift[0] * scale - half, y + this.drift[1] * scale - half, 2 * half];
+  }
 
   addPatch(rgba, seconds) {
     const gray = grayPatch(rgba), iris = findIrisNear(gray), small = halve(gray);
@@ -126,8 +131,12 @@ class GazeTracker {
     }
     const skin = findSkin(this.rest, small);
     this.clear = Math.max(this.clear, iris.score);
-    const ok = iris.score > Math.max(FAINT, FADED * this.clear) && skin.match > SAME_SKIN && Math.hypot(skin.x, skin.y) < 0.95 * HEAD_REACH * PATCH_R;
+    const ok = iris.score > Math.max(FAINT, FADED * this.clear) && skin.match > SAME_SKIN && Math.max(Math.abs(skin.x), Math.abs(skin.y)) < 0.95 * HEAD_REACH * PATCH_R;
     this.found.push({ t: seconds, up: ok ? (skin.y - iris.y) / PATCH_R : null });
+    if (skin.match > SAME_SKIN) {
+      const next = [this.drift[0] + skin.x, this.drift[1] + skin.y];
+      if (Math.hypot(...next) < HEAD_FAR * PATCH_R) this.drift = next;
+    }
   }
 
   // Steadied positions: up is positive, null means it couldn't be measured.
