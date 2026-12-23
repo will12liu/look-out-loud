@@ -4,7 +4,7 @@ const REST_SECONDS = 6;     // looking far before each answer, same as the train
 const LOW_TONE = 500;       // the answer was read, relax
 const ANSWER_TONE = 1150;   // answer now
 const ZOOM = 2;
-const NEEDED_WIDTH = 45;    // the iris must be this many pixels wide
+const NEEDED_WIDTH = 50;    // the iris must be this many pixels wide
 // On a computer, the iPhone can be the camera (Apple calls it Continuity Camera).
 // The computer's screen shows the questions and is also the far thing to look at.
 const COMPUTER = matchMedia("(pointer: fine) and (min-width: 900px)").matches;

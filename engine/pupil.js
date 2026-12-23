@@ -330,19 +330,99 @@ function predict(features, model) {
   return { label: chance > 0.5 ? "yes" : "no", chance, why: "" };
 }
 
+// ---- The quick way: let the network follow the eye itself ----
+
+// The network finds the iris as well as the pupil, so with a network there is no need for the blurs
+// and the circle search above. They cost several times more than the network, and they expect a
+// round iris, while from the side it is oval.
+const REACH = 1.4;               // the network's picture reaches 1.4 iris radii from the middle
+
+// Cuts a square straight to 128 x 128. Shrinking averages several pixels, so fine detail doesn't flicker.
+function netPicture(getArea, width, height, [x, y, r]) {
+  const step = 2 * REACH * r / NET, from = v => v - REACH * r;
+  const left = Math.max(0, Math.floor(from(x)) - 1), top = Math.max(0, Math.floor(from(y)) - 1);
+  const w = Math.min(width, Math.ceil(x + REACH * r) + 2) - left, h = Math.min(height, Math.ceil(y + REACH * r) + 2) - top;
+  if (!(r > 6) || w < 8 || h < 8) return null;
+  const data = getArea(left, top, w, h), n = clamp(Math.round(step), 2, 4), image = new Float32Array(3 * NET * NET);
+  // For each sample: the two nearest pixels and how much the second one counts.
+  const samples = (start, size) => Array.from({ length: NET * n }, (_, i) => {
+    const v = clamp(start + (i + 0.5) * step / n - 0.5, 0, size - 1), a = Math.min(Math.floor(v), size - 2);
+    return [a, v - a];
+  });
+  const across = samples(from(x) - left, w), down = samples(from(y) - top, h), share = 1 / (n * n * 255);
+  down.forEach(([y0, fy], j) => {
+    const out = Math.floor(j / n) * NET, row = 4 * y0 * w;
+    for (let i = 0; i < across.length; i++) {
+      const [x0, fx] = across[i], at = row + 4 * x0, to = out + Math.floor(i / n);
+      const a = (1 - fx) * (1 - fy) * share, b = fx * (1 - fy) * share, c = (1 - fx) * fy * share, d = fx * fy * share;
+      for (let k = 0; k < 3; k++)
+        image[k * NET * NET + to] += a * data[at + k] + b * data[at + 4 + k] + c * data[at + 4 * w + k] + d * data[at + 4 * w + 4 + k];
+    }
+  });
+  return image;
+}
+
+// One look: where the iris and the pupil are, or null if there is no iris in the square.
+async function look(getArea, width, height, eye, network) {
+  const image = netPicture(getArea, width, height, eye);
+  if (!image) return null;
+  const { chances, doubt } = await network(image), [x, y, r] = eye, step = 2 * REACH * r / NET;
+  const disc = start => {
+    let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < NET * NET; i++) if (chances[start + i] > 0.5) { n++; sx += i % NET; sy += Math.floor(i / NET); }
+    return { n, x: x + (sx / n - 63.5) * step, y: y + (sy / n - 63.5) * step, r: Math.sqrt(n / Math.PI) * step };
+  };
+  const iris = disc(0), pupil = disc(NET * NET);
+  if (iris.n < 600) return null;
+  return { eye: [iris.x, iris.y, iris.r], doubt, irisEdge: 0, size: pupil.n < 12 ? 0 : pupil.r / iris.r,
+           center: [(pupil.x - iris.x) / iris.r, (pupil.y - iris.y) / iris.r],
+           off: Math.max(Math.hypot(iris.x - x, iris.y - y) / r, 2 * Math.abs(Math.log(iris.r / r))) };   // how badly the square was placed
+}
+
+const sound = m => m !== null && m.size > 0.08 && m.size < 0.75 && Math.hypot(...m.center) < 0.25 && m.doubt < DOUBT;
+
+// Usually one look. If the eye has moved a lot, a second look from the right place.
+async function follow(getArea, width, height, eye, network) {
+  let m = await look(getArea, width, height, eye, network);
+  if (m && m.off > 0.2) m = await look(getArea, width, height, m.eye, network);
+  return sound(m) ? m : null;
+}
+
+// For a new eye. The search can take a pupil for the iris or miss the size, so try a few and keep the surest.
+async function firstLook(getArea, width, height, [x, y, r], network) {
+  let best = null;
+  for (const k of [1, 1.5, 2.2]) {
+    const m = await follow(getArea, width, height, [x, y, r * k], network);
+    if (m && (!best || m.doubt < best.doubt)) best = m;
+    if (best && best.doubt < DOUBT / 2) break;
+  }
+  return best;
+}
+
 class PupilTracker {
   constructor(network = null) { this.network = network; this.found = []; this.eye = null; this.reach = 40; this.lost = 0; this.count = 0; }
 
   // small is needed when wantsSmall() says so: the frame shrunk to 240 pixels wide.
-  wantsSmall() { return this.count % FPS === 0 || this.lost > FPS >> 1; }
+  // With the network only a lost eye needs a search, and only a few times a second, because it is slow.
+  wantsSmall() { return this.network ? !this.eye || (this.lost > FPS >> 1 && this.lost % 4 === 0) : this.count % FPS === 0 || this.lost > FPS >> 1; }
 
   async addFrame(getArea, width, height, seconds, small) {
+    if (this.network) {
+      let m = this.eye ? await follow(getArea, width, height, this.eye, this.network) : null;
+      const fresh = !m && small && this.wantsSmall() ? findEyeSmall(small, SEARCH_WIDTH / width) : null;
+      if (fresh) m = await firstLook(getArea, width, height, fresh, this.network);
+      return this.keep(m, seconds);
+    }
     let m = this.eye ? await measureIris(getArea, width, height, this.eye, this.network, this.reach) : null;
     if (small && this.wantsSmall()) {
       const fresh = findEyeSmall(small, SEARCH_WIDTH / width);
       const again = fresh ? await measureIris(getArea, width, height, fresh, this.network) : null;
       if (again && (!m || again.irisEdge > m.irisEdge + 5)) m = again;
     }
+    return this.keep(m, seconds);
+  }
+
+  keep(m, seconds) {
     if (m) { this.eye = m.eye; this.reach = m.reach; this.lost = 0; } else this.lost++;
     this.count++;
     this.found.push({ t: seconds, m });
@@ -362,5 +442,5 @@ class PupilTracker {
   }
 }
 
-const exported = { PupilTracker, loadNetwork, measure, findEyeSmall, choosePupils, makeFeatures, predict, SEARCH_WIDTH };
+const exported = { PupilTracker, look, firstLook, loadNetwork, measure, findEyeSmall, choosePupils, makeFeatures, predict, SEARCH_WIDTH };
 if (typeof module !== "undefined") module.exports = exported; else Object.assign(globalThis, exported);

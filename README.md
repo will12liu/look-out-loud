@@ -29,7 +29,7 @@ Run that in this folder, then open http://localhost:8000 .
 This is the easier way, because the person can see the questions. The iPhone is the Mac's camera (Apple calls this Continuity Camera), and the Mac's screen is also the far thing to look at.
 
 1. Open `#camera` in Chrome on the Mac. Put the Mac at least 2 m away, straight ahead.
-2. Lock the iPhone and put it on a stand 25 cm from one eye, back camera facing the eye. A little below or to the side is fine.
+2. Lock the iPhone and put it on a stand 25 cm from one eye, back camera facing the eye. Just below the view of the screen is best. From far to the side it reads less well.
 3. Fix a dot 15 cm from the eye, in line with the screen.
 4. Start the camera. The app picks the iPhone, or you can pick it from the list. It starts practice by itself once it sees the pupil.
 
@@ -97,7 +97,7 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 | Lamp turned on during each answer | Threw out every answer, then stopped for help. With the check off, it read two "no" answers as "yes" |
 | Picture freezes, sound stops, pausing, leaving | Paused or stopped cleanly, and counted nothing |
 | Two real clips of a dark brown eye as the camera (not in this repo) | Found the eye and circled the pupil, with all three setup checks passing. Yes/no was not tested |
-| The same two clips shrunk until the iris was 48 pixels wide, with noise added | Pupil sizes followed the full-size ones (correlation 0.93 or better, off by 0.004 on average). The app asks for 45 pixels. Blur or video compression could make a real small eye harder to read than these |
+| The same two clips shrunk until the iris was 48 pixels wide, with noise added | Pupil sizes followed the full-size ones (correlation 0.93 or better, off by 0.004 on average). The app asks for 50 pixels. Blur or video compression could make a real small eye harder to read than these |
 
 Run `npm install`, then `npx playwright install chromium`. `npm test` checks the logic, `node tests/needs.js` shows each sentence and needs that aren't in the list, and `npm run test:camera` plays a full fake-camera session (about 6 minutes). `node tests/iphone.js` copies ways iPhone Safari might misbehave and prints what someone alone would hear. `node tests/browser.js` with `computer`, `alone`, `breaks`, `refuse`, `close`, `hidden`, `lamp`, `blocked` or `demo` tests the other cases. The 72-person replay came from a separate test that isn't in this folder.
 

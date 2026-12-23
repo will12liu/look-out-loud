@@ -64,7 +64,7 @@ const SCREENS = {
   // On a computer, with the iPhone as its camera. The computer stands where the far wall would be.
   intro: v => v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>
     <dl class="steps">
-      <dt>iPhone</dt><dd>Lock it. Put it on a stand 25&nbsp;cm (10&nbsp;in) from one eye, back camera facing that eye. A little below or to the side is fine, as long as you see this screen past it.</dd>
+      <dt>iPhone</dt><dd>Lock it. Put it on a stand 25&nbsp;cm (10&nbsp;in) from one eye, back camera facing that eye. Just below your view of this screen is best. From far to the side it reads less well.</dd>
       <dt>This screen</dt><dd>At least 2&nbsp;m (6&nbsp;ft) away, straight ahead. Looking at it means no.</dd>
       <dt>Dot</dt><dd>On a stick, 15&nbsp;cm (6&nbsp;in) from the eye, in line with this screen but not covering the words. Looking at it means yes.</dd>
       <dt>Lamp</dt><dd>One, to the side. Keep the light steady.</dd>
