@@ -51,7 +51,7 @@ python train.py
 | `record.html` | Plays the beeps in random order |
 | `beeps.py` | Finds the beeps in the video's sound. Their pitch is the label |
 | `tracker.py` | Finds the iris and pupil, and reports pupil size divided by iris size |
-| `../engine/eye_model.onnx` | The neural network that finds the pupil, trained on drawn eyes and 585 real photos |
+| `../engine/eye_model.onnx` | The neural network that finds the pupil, trained on drawn eyes, real eye photos and photos without an eye |
 | `pupil_finder/` | The code that drew the eyes and trained that network |
 | `starter_training/` | The code and resting-pupil data that made it |
 | `extract.py` | Runs both on every video and saves plain text files |
@@ -114,7 +114,9 @@ This is the recipe, not an exact replay: we trained in several rounds, so you wi
 - After training we took 1.4 off the pupil output, chosen on the `val_photos.json` people, because it read slightly too big.
 - `train_quality.py` adds the part that guesses its own error. It needs the output of `quality_real.py`, which reads rating files we didn't keep here, so those two are only a record of what we ran.
 
-**What didn't help:** two longer runs on a Mac, about 50,000 steps each on drawn and 3D-rendered eyes without real photos. They were off by 0.018 and 0.019 on the 15 people, against 0.013 for the network we kept.
+**What didn't help:** two longer runs on a Mac, about 50,000 steps each on drawn and 3D-rendered eyes without real photos. They were off by 0.018 and 0.019 on the 15 people, against 0.013 for the network we used at the time.
+
+**What changed on Dec 24:** in a real try, the app took a black and white shirt for an eye. So we trained the network again, now also on everyday photos marked "no eye here", more real eye photos, and darker and blurrier copies. It takes 0.2% of 599 everyday photos for an eye on its first guess, down from 30%. The price is a slightly larger error on the 15 people, 0.016 instead of 0.013, and more lost frames on a video with a window reflected in the eye. The commands above make the earlier network, and the accuracy table further up was measured with it. `not-an-eye-photo-credits.csv` lists the everyday photos.
 
 ## The starter model
 
