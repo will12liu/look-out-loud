@@ -4,11 +4,13 @@ const $ = id => document.getElementById(id);
 const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
 
 class Voice {
-  constructor() { this.audio = null; this.primed = false; this.stuck = false; }
+  // muted: nothing is heard, and the words on the screen get time to be read instead.
+  constructor() { this.muted = false; this.audio = null; this.primed = false; this.stuck = false; }
 
   // iPhones only allow sound after a tap, so call this first thing in a button.
   // Call it again after a break too: a phone call or lock screen stops the sound.
   unlock() {
+    if (this.muted) return Promise.resolve();
     if (navigator.audioSession) navigator.audioSession.type = "playback";   // aims to play in silent mode too
     if (this.stuck) this.forget();
     if (!this.audio) this.audio = new AudioContext();
@@ -18,6 +20,7 @@ class Voice {
 
   // Finishes when the sentence has been spoken. Gives back whether it was.
   async say(text) {
+    if (this.muted) { await wait(Math.min(7, 0.8 + text.split(" ").length * 0.28)); return true; }
     if (!window.speechSynthesis) return false;
     speechSynthesis.cancel();
     const speech = new SpeechSynthesisUtterance(text);
@@ -42,6 +45,7 @@ class Voice {
   // Sound can say it is running while its clock stands still, so check the clock too.
   // Gives back whether tones can be heard.
   async wake() {
+    if (this.muted) return true;
     const { audio } = this;
     if (!audio) return false;
     if (audio.state !== "running") await Promise.race([audio.resume().catch(() => {}), wait(0.5)]);
@@ -51,7 +55,7 @@ class Voice {
     return this.canPlay();
   }
 
-  canPlay() { return !!this.audio && this.audio.state === "running" && !this.stuck; }
+  canPlay() { return this.muted || !!this.audio && this.audio.state === "running" && !this.stuck; }
 
   hush() { if (window.speechSynthesis) speechSynthesis.cancel(); }
 
@@ -60,7 +64,7 @@ class Voice {
   async alert() { if (await this.wake()) for (const s of [0, 0.4, 0.8]) this.tone(800, s); }
 
   tone(hz, delay = 0) {
-    if (!this.audio) return;
+    if (!this.audio || this.muted) return;
     const tone = this.audio.createOscillator(), volume = this.audio.createGain();
     volume.gain.value = 0.3;
     tone.frequency.value = hz;

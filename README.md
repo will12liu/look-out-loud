@@ -28,12 +28,14 @@ Run that in this folder, then open http://localhost:8000 .
 
 This is the easier way, because the person can see the questions. The iPhone is the Mac's camera (Apple calls this Continuity Camera), and the Mac's screen is also the far thing to look at.
 
-1. Open `#camera` in Chrome on the Mac. Put the Mac at least 2 m away, straight ahead.
-2. Lock the iPhone and put it on a stand 25 cm from one eye, back camera facing the eye. Just below the view of the screen is best. From far to the side it reads less well.
-3. Fix a dot 15 cm from the eye, in line with the screen.
-4. Start the camera. The app picks the iPhone, or you can pick it from the list. It starts practice by itself once it sees the pupil.
+1. Open `#camera` in Chrome on the Mac. Put the Mac 2 m away, straight ahead.
+2. Lock the iPhone and put it on a stand 25 cm from the face, just below the view of the screen, back camera facing them. Both eyes must be in the picture. If the Mac doesn't see the iPhone, plug it in.
+3. Fix a dot 15 cm from the eyes.
+4. Start the camera. The app picks the iPhone, or switches to it when it connects, and says which camera it is using. A Mac's own camera usually can't see a dark pupil. Practice starts by itself once it sees the pupil.
 
-The screen keeps one background color the whole time, because a brighter screen would shrink the pupil too.
+**It works without sound.** A hot air balloon on the screen shows when to answer. While it is on the ground, look at it. When it takes off, look at the dot for yes, or keep looking at the balloon for no. It floats up for the 5 seconds of the answer, then lands. The balloon and the background never change size or color, because a brighter screen would shrink the pupil too. The balloon can't make the eye focus nearer or farther. Only the dot does that.
+
+**A face comes first.** `face.js` finds the face with Google's MediaPipe, and only one of its two eyes can be followed. Before this, the app once took a black and white shirt for an eye. On a phone, close to one eye, there is no whole face to find, so this check is only on computers.
 
 ## Use it with only an iPhone
 
@@ -135,4 +137,4 @@ The eye model also learned from real photos, both sets CC BY 4.0:
 - Kwang-Keun Oh, clinic photos of irises. They came without pupil outlines. A program Claude wrote fitted them, and no person has checked them. https://doi.org/10.5281/zenodo.4381080
 - MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
 
-ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.
+The face finder is MediaPipe Face Landmarker by Google (Apache 2.0, see `engine/LICENSE-mediapipe.txt`). ONNX Runtime Web 1.31.1 is by Microsoft (MIT, see `engine/LICENSE-onnxruntime.txt`). The font is Figtree (SIL Open Font License). `AI_LOG.md` lists everything we did not write ourselves.

@@ -17,6 +17,13 @@ const dots = (done, of) => `<div class="dots">${Array.from({ length: of }, (_, i
 const reading = `<div class="reading"><div class="turn" data-turn><strong data-read>Wait for the tone</strong></div>
   <svg class="graph" viewBox="0 0 290 84" preserveAspectRatio="none" role="img" aria-label="Pupil size over time"><path d="M85 0H290V84H85Z" fill="currentColor" opacity=".1"/><path d="M85 0V84" stroke="currentColor" stroke-width="2"/><path data-line fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <div class="under"><span data-size></span><span>smaller = yes</span></div></div>`;
+// On a computer the person answering sees the screen, so a hot air balloon shows when to answer: it takes
+// off, floats up for as long as the answer lasts, and comes down again. It is big, so it can be made out
+// while looking at the dot, and it never changes size or color, so the screen's brightness stays the same.
+const balloon = `<div class="scene" aria-hidden="true"><svg class="road" viewBox="0 0 400 700" preserveAspectRatio="none"><path d="M0 610H400V700H0Z" fill="#6b4a35"/><path d="M196 610H204L290 700H110Z" fill="#8a6a55"/></svg>
+  <svg class="balloon" data-balloon viewBox="0 0 200 260"><path d="M100 4C44 4 8 46 8 98C8 146 52 176 78 206H122C148 176 192 146 192 98C192 46 156 4 100 4Z" fill="#ffc83d"/><path d="M100 4C74 4 62 46 62 98C62 146 82 176 90 206H110C118 176 138 146 138 98C138 46 126 4 100 4Z" fill="#a9c8ff"/><path d="M82 208L86 230M118 208L114 230" stroke="#fff" stroke-width="3"/><rect x="82" y="229" width="36" height="27" rx="5" fill="#fff"/></svg></div>
+  <div class="turn" data-turn role="status"><strong data-read>Look at the balloon</strong></div><p class="how"><b>Yes:</b> look at the dot. <b>No:</b> keep looking at the balloon.</p><p class="lost" data-size></p>`;
+const answerView = v => v.live && COMPUTER ? balloon : reading;
 // What the eye reports -> [the words on the screen, the color of the box]
 const TURNS = {
   "": ["Wait for the tone", ""], "Looking far": ["Wait for the tone", ""], "Waiting": ["Their turn", ""],
@@ -41,12 +48,12 @@ const threeChecks = step => `<ol class="three">${["yes", "no", "yes"].map((want,
 const pauseButton = v => v.live ? buttons(["pause", "Pause"]) : "";
 
 const SCREENS = {
-  question: v => ["", statusLine(`Question ${v.number}`, v.again ? "Asking again, to be sure" : "") + alarm(v) + ask("", v.text) + reading +
+  question: v => ["", statusLine(`Question ${v.number}`, v.again ? "Asking again, to be sure" : "") + alarm(v) + ask("", v.text) + answerView(v) +
     `<div class="list"><b>Best guesses. Nothing is confirmed.</b>${v.top.slice(0, 3).map(s => `<div><span><span>${safe(s.say)}</span><span>${percent(s.chance)}%</span></span><span class="bar"><i style="width:${percent(s.chance)}%"></i></span></div>`).join("")}</div>` + pauseButton(v)],
 
   // The first check reads "Should I say: I'm cold. Yes, or no?" out loud. Here the sentence stands out instead.
   check: v => ["blue", statusLine(`Final check ${v.step + 1} of 3`, `Question ${v.number}`) + threeChecks(v.step) + alarm(v) +
-    (v.step ? ask("", v.text) + `<p class="about">About to say: <b>${safe(v.sentence)}</b></p>` : ask("Should I say:", v.sentence)) + reading +
+    (v.step ? ask("", v.text) + `<p class="about">About to say: <b>${safe(v.sentence)}</b></p>` : ask("Should I say:", v.sentence)) + answerView(v) +
     `<p class="push">It speaks only after yes, no, yes. It can still be wrong.</p>` + pauseButton(v)],
 
   unsure: v => ["yellow", statusLine(`Question ${v.number}`, "Not counted") + alarm(v) + `<div class="fill">` + ask("", "I couldn't tell.") +
@@ -64,12 +71,13 @@ const SCREENS = {
   // On a computer, with the iPhone as its camera. The computer stands where the far wall would be.
   intro: v => v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>
     <dl class="steps">
-      <dt>iPhone</dt><dd>Lock it. Put it on a stand 25&nbsp;cm (10&nbsp;in) from one eye, back camera facing that eye. Just below your view of this screen is best. From far to the side it reads less well.</dd>
-      <dt>This screen</dt><dd>At least 2&nbsp;m (6&nbsp;ft) away, straight ahead. Looking at it means no.</dd>
-      <dt>Dot</dt><dd>On a stick, 15&nbsp;cm (6&nbsp;in) from the eye, in line with this screen but not covering the words. Looking at it means yes.</dd>
-      <dt>Lamp</dt><dd>One, to the side. Keep the light steady.</dd>
-      <dt>Sound</dt><dd>Turn this computer's volume up.</dd></dl>
-    <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}><span><b>Start practice by itself</b>, and tell me out loud how to aim.</span></label>
+      <dt>iPhone</dt><dd>It becomes this computer's camera. Lock it and put it on a stand 25&nbsp;cm (10&nbsp;in) from your face, just below your view of this screen, back camera facing you. Both eyes must be in the picture.</dd>
+      <dt>This screen</dt><dd>2&nbsp;m (6&nbsp;ft) away, straight ahead. <b>Looking at its balloon means no.</b></dd>
+      <dt>Dot</dt><dd>A sticker on a pen, 15&nbsp;cm (6&nbsp;in) from your eyes. <b>Looking at it means yes.</b></dd>
+      <dt>Lamp</dt><dd>One, to the side. Keep the light steady.</dd></dl>
+    <p class="tell"><b>Answer when the balloon takes off.</b> It floats up for 5 seconds. At the dot, count slowly to 5, then look back at the balloon.</p>
+    <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}><span><b>Start practice by itself</b> once it sees your pupil.</span></label>
+    <label class="alone"><input type="checkbox" data-sound${v.sound ? " checked" : ""}><span><b>Use sound too.</b> It works without.</span></label>
     <p class="tiny">No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
     <p data-problem role="alert"></p>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])] :
   ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>${sideView()}
@@ -84,12 +92,12 @@ const SCREENS = {
     <p class="tiny">No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
     <p data-problem role="alert"></p>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])],
 
-  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">Put their eye in the middle</div>${v.note ? `<p class="alarm">${safe(v.note)}</p>` : ""}<div class="target"><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas></div><div class="checks" data-checks role="status"></div><p class="tiny" data-facts></p>
-    <div class="cameras" hidden><label>Camera <select id="cameras" data-cameras></select></label><p data-no-iphone hidden>Your iPhone isn't in the list. Lock it, keep it near this computer with Wi-Fi and Bluetooth on, or plug it in. Then <button class="line" data-do="cameras">look again</button></p></div><div class="push"></div>` +
+  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">${COMPUTER ? "Look at this screen" : "Put their eye in the middle"}</div>${v.note ? `<p class="alarm">${safe(v.note)}</p>` : ""}<div class="target"><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas></div><div class="checks" data-checks role="status"></div><p class="ready" data-ready hidden>Ready. Practice starts now.</p><p class="tiny" data-facts></p>
+    <div class="cameras" hidden><b data-using></b><label>Camera <select id="cameras" data-cameras></select></label><p class="alarm" data-no-iphone hidden>Connect your iPhone, and this page switches to it by itself. Plug it into this computer with its cable, tap Trust if it asks, then lock it. <button class="line" data-do="cameras">Look again</button></p></div><div class="push"></div>` +
     buttons(...(v.learned ? [["learn", "Practice again"], ["resume", "Continue", true]] : [["learn", "Start practice", true]]))],
 
   practice: v => ["", statusLine(`Practice ${Math.min(v.done + 1, v.of)} of ${v.of}`, "Set up, 3 of 3") + dots(v.done, v.of) + ask("", v.text) +
-    (/dot|wall/.test(v.text) ? sideView(v.text.includes("dot") ? "near" : "far") : "") + reading +
+    (COMPUTER ? balloon : (/dot|wall/.test(v.text) ? sideView(v.text.includes("dot") ? "near" : "far") : "") + reading) +
     `<p class="push">It learns this eye before it asks anything.</p>` + buttons(["aim", "Stop"])],
 
   learned: v => v.works
@@ -133,6 +141,14 @@ class Screen {
     if (this.onShow) this.onShow(name, values);        // the demo page redraws its list of sentences
   }
   find(what) { return this.box.querySelector(`[data-${what}]`); }
+  // phase is what the eye is doing, and left is how many seconds until the balloon takes off.
+  drawBalloon(phase, left, seen) {
+    const up = phase === "Answer now", soon = left !== null && left > 0 && left <= 3;
+    this.find("balloon").classList.toggle("up", up);
+    const words = up ? "Now" : TURNS[phase] && TURNS[phase][1] === "result" ? TURNS[phase][0] : phase === "Done" ? "Look at the balloon" : soon ? `Takes off in ${Math.ceil(left)}` : "Look at the balloon";
+    if (this.find("read").textContent !== words) this.find("read").textContent = words;
+    this.find("size").textContent = seen ? "" : "I can't see your eye.";
+  }
   // trace is a list of {t, ratio}, and the graph shows from..to on its time axis.
   drawTrace(trace, from, to, phase = "") {
     const line = this.find("line");

@@ -17,6 +17,8 @@ The SyntaxHacks rules ask for this list. Add a row whenever something new is use
 | Dec 23, 2026 | Public resting-pupil recordings: APURE, La Rosa et al. (doi 10.5281/zenodo.10497437, CC BY 4.0), 20 people, and OpenNeuro ds008302 (CC0), 112 people | Training the starter model in `learn.js` | We slowed them to 15 readings a second, scaled them and added simulated near looks. The recordings are not in this repo |
 | Dec 23, 2026 | Claude (Anthropic) | The starter model and the practice scoring in `learn.js` | |
 | Dec 23, 2026 | Claude (Anthropic), Claude Code | Wrote the computer version of the camera page, after our first iPhone try: the iPhone as the Mac's camera, and the questions on the Mac's screen | `camera.js`, `screens.js`, `style.css`, `tests/` |
+| Dec 24, 2026 | Claude (Anthropic), Claude Code | Wrote the face check and the hot air balloon screen. The team asked for both after a try on a Mac: the app had taken a shirt for an eye, and there was no sound | `face.js`, `camera.js`, `screens.js` |
+| Dec 24, 2026 | MediaPipe Tasks Vision 1.5.0 and its Face Landmarker model (Google, Apache 2.0) | Finding the face and eyes on a computer, in the app | `engine/mediapipe.mjs`, `engine/vision_wasm_internal.*`, `engine/face_landmarker.task` |
 | Dec 22 to 23, 2026 | Claude (Anthropic) | First version of every file in `training/` | The team chose to train our own model |
 | Dec 22 to 23, 2026 | Claude agents | Pupil circles on video frames and on photos of 15 people, used to score the eye model | No person has checked them |
 | Dec 22 to 23, 2026 | OpenCV (Apache 2.0), NumPy, SciPy and scikit-learn (BSD), Matplotlib (its own BSD-style license) | Reading video, math, training the yes/no model, charts | Only in `training/` and in experiments |

@@ -55,7 +55,8 @@ function findEyeSmall(small, scale) {
     }
     green[y * w + x] = round(total / 9);
   }
-  let bestScore = 35, best = null;
+  const bright = Float32Array.from(green).sort()[Math.floor(0.9 * green.length)];
+  let bestScore = 35 * clamp(bright / 130, 0.15, 1), best = null;      // in a dark picture, edges are weaker too
   for (let r = 8; r < 46; r += 2) {
     const edge = Math.floor(1.4 * r) + 1;
     const steps = points => points.map(([dx, dy]) => Math.floor(dy * r + 0.5) * w + Math.floor(dx * r + 0.5));
@@ -359,6 +360,14 @@ function netPicture(getArea, width, height, [x, y, r]) {
         image[k * NET * NET + to] += a * data[at + k] + b * data[at + 4 + k] + c * data[at + 4 * w + k] + d * data[at + 4 * w + 4 + k];
     }
   });
+  return brighten(image);
+}
+
+// The network learned from well-lit eyes. In a dark picture, make the brightest parts (skin, white of the eye) as bright as there.
+function brighten(image) {
+  const some = Float32Array.from({ length: 1024 }, (_, i) => image[i * 48 + i % 48]).sort(), bright = some[Math.floor(0.9 * some.length)];
+  const gain = Math.min(8, 0.6 / Math.max(bright, 0.01));
+  if (gain > 1) for (let i = 0; i < image.length; i++) image[i] = Math.min(1, image[i] * gain);
   return image;
 }
 
@@ -385,7 +394,12 @@ const sound = m => m !== null && m.size > 0.08 && m.size < 0.75 && Math.hypot(..
 async function follow(getArea, width, height, eye, network) {
   let m = await look(getArea, width, height, eye, network);
   if (m && m.off > 0.2) m = await look(getArea, width, height, m.eye, network);
-  return sound(m) ? m : null;
+  // The eye moved out of the square: look around the same spot in a wider one.
+  if (!m) {
+    const wide = await look(getArea, width, height, [eye[0], eye[1], eye[2] * 1.7], network);
+    if (wide && wide.doubt < 0.2 && wide.eye[2] / eye[2] > 0.7 && wide.eye[2] / eye[2] < 1.4) m = await look(getArea, width, height, wide.eye, network);
+  }
+  return m;
 }
 
 // For a new eye. The search can take a pupil for the iris or miss the size, so try a few and keep the surest.
@@ -393,25 +407,30 @@ async function firstLook(getArea, width, height, [x, y, r], network) {
   let best = null;
   for (const k of [1, 1.5, 2.2]) {
     const m = await follow(getArea, width, height, [x, y, r * k], network);
-    if (m && (!best || m.doubt < best.doubt)) best = m;
+    if (sound(m) && (!best || m.doubt < best.doubt)) best = m;
     if (best && best.doubt < DOUBT / 2) break;
   }
   return best;
 }
 
 class PupilTracker {
-  constructor(network = null) { this.network = network; this.found = []; this.eye = null; this.reach = 40; this.lost = 0; this.count = 0; }
+  constructor(network = null) { this.network = network; this.searches = true; this.found = []; this.eye = null; this.reach = 40; this.lost = 0; this.count = 0; }
 
   // small is needed when wantsSmall() says so: the frame shrunk to 240 pixels wide.
   // With the network only a lost eye needs a search, and only a few times a second, because it is slow.
-  wantsSmall() { return this.network ? !this.eye || (this.lost > FPS >> 1 && this.lost % 4 === 0) : this.count % FPS === 0 || this.lost > FPS >> 1; }
+  wantsSmall() { return !this.searches ? false : this.network ? !this.eye || (this.lost > 2 && this.lost % 3 === 0) : this.count % FPS === 0 || this.lost > FPS >> 1; }
 
   async addFrame(getArea, width, height, seconds, small) {
     if (this.network) {
       let m = this.eye ? await follow(getArea, width, height, this.eye, this.network) : null;
+      // Too much doubt to use the pupil's size, but good enough to keep up with an eye that moves.
+      const near = m && !sound(m) && m.doubt < 3 * DOUBT && m.size && m.off < 0.5 ? m.eye : null;
+      if (!sound(m)) m = null;
       const fresh = !m && small && this.wantsSmall() ? findEyeSmall(small, SEARCH_WIDTH / width) : null;
       if (fresh) m = await firstLook(getArea, width, height, fresh, this.network);
-      return this.keep(m, seconds);
+      this.keep(m, seconds);
+      if (near && !m) this.eye = near;
+      return m;
     }
     let m = this.eye ? await measureIris(getArea, width, height, this.eye, this.network, this.reach) : null;
     if (small && this.wantsSmall()) {

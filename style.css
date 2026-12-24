@@ -253,9 +253,20 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
   #live:has(.screen), #live .screen { color: #fff; background: var(--night); --soft: var(--night-2); --line: #fff; --ring: var(--yellow); }
   #live .screen .three li { border-color: #fff; }
   #live .screen .three .current { color: var(--ink); }
-  #live .screen:has(.reading) .big { font-size: clamp(64px, 8vw, 120px); }
-  #live .screen:has(.reading) .graph, #live .screen:has(.reading) .under, #live .screen:has(.reading) .list, #live .screen:has(.reading) .side { display: none; }
-  #live .screen .reading { background: none; }
+  #live .ready { font-size: 34px; font-weight: 800; color: var(--yellow); }
+  #live .cameras .alarm button { color: inherit; border-color: currentColor; min-height: 36px; padding: 4px 12px; }
+  /* Answering: the words on the left, the balloon on the right. */
+  #live .screen:has(.scene) { max-width: none; padding-right: calc(38vw + 40px); }
+  #live .screen:has(.scene) .big { font-size: clamp(52px, 6vw, 96px); line-height: 1.02; }
+  #live .screen:has(.scene) .list, #live .screen:has(.scene) .dots { display: none; }
+  #live .scene { position: absolute; inset: 0 0 0 auto; width: 38vw; overflow: hidden; background: var(--night-2); }
+  #live .road { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #live .balloon { position: absolute; left: 50%; bottom: 8%; height: 46%; transform: translate(-50%, 0); transition: transform 0.9s ease-in-out; }
+  #live .balloon.up { transform: translate(-50%, -92%); transition: transform 5s cubic-bezier(0.3, 0, 0.7, 1); }
+  #live .how { font-size: 24px; }
+  #live .screen:has(.scene .up) .turn { opacity: 1; }
+  #live .target::after { content: none; }
+  #live .lost { min-height: 1.5em; font-size: 24px; font-weight: 700; color: var(--yellow); }
   #live .screen .turn { padding: 0; font-size: clamp(44px, 5vw, 76px); color: inherit; background: none; opacity: 0.7; }
   #live .screen .turn.now { opacity: 1; }
 }

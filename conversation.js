@@ -87,7 +87,7 @@ class Conversation {
 }
 async function sayFinal(voice, screen, text) {
   const note = screen.find("silent"), saying = voice.say(text), mine = voice.speech;
-  note.textContent = "";
+  note.textContent = voice.muted ? "Sound is off, so this is only on the screen." : "";
   if (!await saying && mine === voice.speech && screen.box.id === "live-screen") note.textContent = "The phone couldn't say it. Read it out yourself, or turn the sound up and tap Say it again.";
 }
 const STOPPED = new Error("stopped"), FROM_THE_TOP = new Error("check again from the start");

@@ -8,17 +8,18 @@ const NEEDED_WIDTH = 50;    // the iris must be this many pixels wide
 // On a computer, the iPhone can be the camera (Apple calls it Continuity Camera).
 // The computer's screen shows the questions and is also the far thing to look at.
 const COMPUTER = matchMedia("(pointer: fine) and (min-width: 900px)").matches;
-const FAR = COMPUTER ? "screen" : "wall";
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
-let eyeModel = null;        // loaded once, then kept for the next start
+let eyeModel = null, faceFinder = null;        // loaded once, then kept for the next start
+const NOT_PHONE = /facetime|built-in|macbook|integrated/i;     // a computer's own camera
 const now = () => performance.now() / 1000;
 const CHANGED = new Error("paused or stopped while waiting");
+const TOO_DARK = 45;        // the skin and the white of the eye should be at least this bright, from 0 to 255
 const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then go on.";
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
-const FIND_EYE = `I can't see an eye. Point the back camera at one eye, about ${COMPUTER ? 25 : 35} centimeters away.`;
+const FIND_EYE = COMPUTER ? "I can't see a face. Get both eyes in the picture." : "I can't see an eye. Point the back camera at one eye, about 35 centimeters away.";
 const SLEEPY = COMPUTER ? "This computer may go to sleep. Keep it awake." : "This phone may lock itself. In Settings, set Auto-Lock to Never.";
 // The same reasons, for someone alone who only hears them.
 const OUT_LOUD = {
@@ -65,10 +66,11 @@ class CameraEye {
         this.stream = await get(size, { deviceId: { exact: wanted.deviceId } });
       }
     }
-    // Use the camera's own zoom if the browser has it. If not, crop the picture.
-    this.crop = ZOOM;
+    // Use the camera's own zoom if the browser has it. If not, crop the picture. A computer uses all of it, to see the face.
+    this.crop = COMPUTER ? 1 : ZOOM;
     const track = this.stream.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
-    if (can.zoom && can.zoom.max >= ZOOM) {
+    this.phone = !NOT_PHONE.test(track.label);
+    if (!COMPUTER && can.zoom && can.zoom.max >= ZOOM) {
       const check = () => { this.crop = Math.abs(track.getSettings().zoom - ZOOM) < 0.05 ? 1 : ZOOM; };   // some browsers ignore the request
       const zoomed = track.applyConstraints({ ...size, advanced: [{ zoom: ZOOM }] }).then(check, check);
       await Promise.race([zoomed, wait(3)]);           // or never answer it
@@ -85,6 +87,10 @@ class CameraEye {
       if (!eyeModel && !this.modelError) this.modelError = "it took too long";
     }
     this.tracker.network = eyeModel;
+    if (COMPUTER && !faceFinder) await Promise.race([FaceFinder.load().then(f => { faceFinder = f; }, e => { this.faceError = e.message; }), wait(MODEL_SECONDS)]);
+    this.faces = COMPUTER ? faceFinder : null;
+    this.tracker.searches = !this.faces;
+    this.facedAt = this.lookedAt = -99;
     this.running = true;
     this.keepAwake();
     this.loop();
@@ -174,7 +180,29 @@ class CameraEye {
       piecePen.drawImage(video, left + x, top + y, aw, ah, 0, 0, aw, ah);
       return piecePen.getImageData(0, 0, aw, ah).data;
     };
+    if (this.faces) this.checkFace(t, { left, top, w, h });
+    if (tracker.eye && COMPUTER) {                       // how bright the skin and the eye are
+      const [x, y, r] = tracker.eye;
+      this.dotPen.drawImage(video, left + x - 2 * r, top + y - 2 * r, 4 * r, 4 * r, 0, 0, 16, 16);
+      const near = this.dotPen.getImageData(0, 0, 16, 16).data;
+      this.eyeLight = Array.from({ length: 256 }, (_, i) => near[4 * i + 1]).sort((a, b) => a - b)[230];
+    }
     return tracker.addFrame(getArea, w, h, t, small);
+  }
+
+  // The tracker is only told where to look by the face, and has to stay on one of its eyes.
+  checkFace(t, area) {
+    const { tracker } = this;
+    if (t - this.lookedAt < (tracker.eye && tracker.lost < 2 ? FACE_EVERY : 0.15)) return;
+    this.lookedAt = t;
+    const eyes = this.faces.find(this.video, area), eye = eyes && chooseEye(eyes, tracker.eye);
+    if (eye) {
+      this.facedAt = t;
+      if (!tracker.eye || tracker.lost > 1 || !isThatEye(tracker.eye, eye)) {
+        if (tracker.eye && !isThatEye(tracker.eye, eye)) tracker.found = tracker.found.filter(f => f.t < t - FACE_EVERY);    // those weren't of this eye
+        tracker.eye = eye;
+      }
+    } else if (t - this.facedAt > FACE_GONE) tracker.eye = null;
   }
 
   // Light shrinks the pupil too, and that looks the same as a near look.
@@ -189,31 +217,35 @@ class CameraEye {
   health() {
     // Raw readings over 5 seconds, so one blink or a slow phone isn't taken for glare.
     const recent = this.tracker.found.filter(f => f.t > now() - 5);
-    const last = recent.filter(f => f.m && f.t > now() - 1).pop();      // so a blink doesn't look like a lost eye
+    const last = recent.filter(f => f.m && f.t > now() - 2).pop();      // so a blink doesn't look like a lost eye
+    const share = recent.filter(f => f.m).length / recent.length, bright = this.eyeLight;
     const width = last ? Math.round(2 * last.m.eye[2]) : 0;
     return {
       found: !!last,
       width,
       enough: recent.length >= 10,
-      clear: recent.length >= 10 && recent.filter(f => f.m).length / recent.length > 0.75,
+      clear: this.wasClear = recent.length >= 10 && share > (this.wasClear ? 0.55 : 0.75),      // once it is good, small dips don't matter
+      face: !this.faces || now() - this.facedAt < FACE_GONE,
+      dark: bright < TOO_DARK,
       speed: this.times.length / 2,
-      facts: `${this.video.videoWidth} x ${this.video.videoHeight}, ${this.crop === 1 ? "camera zoom" : "no camera zoom"}, iris ${width} pixels, ${Math.round(this.times.length / 2)} pictures a second. ${this.lens}${this.modelError ? `. Model error: ${this.modelError}` : ""}`,
+      facts: `${this.video.videoWidth} x ${this.video.videoHeight}, ${COMPUTER ? "" : this.crop === 1 ? "camera zoom, " : "no camera zoom, "}iris ${width} pixels, ${Math.round(this.times.length / 2)} pictures a second. ${this.lens}${this.modelError ? `. Model error: ${this.modelError}` : ""}${this.faceError ? `. Face finder error: ${this.faceError}` : ""}`,
     };
   }
 
   drawView(canvas) {
     const pen = canvas.getContext("2d"), side = canvas.width, { video } = this, { left, top, w, h } = this.view();
     pen.fillStyle = "#000"; pen.fillRect(0, 0, side, side);
-    if (!this.eye) {               // no eye yet: show everything, to help aim
+    if (this.eye) this.shown = { eye: this.eye.eye, at: now() };
+    if (!this.shown || now() - this.shown.at > 1.5) {               // no eye: show everything, to help aim
       const s = side / Math.max(w, h);
       pen.drawImage(video, left, top, w, h, (side - w * s) / 2, (side - h * s) / 2, w * s, h * s);
       return;
     }
-    const [x, y, r] = this.eye.eye, reach = r * 2;
+    const [x, y, r] = this.shown.eye, reach = r * 2;
     pen.drawImage(video, left + x - reach, top + y - reach, 2 * reach, 2 * reach, 0, 0, side, side);
     const trace = this.tracker.recent(1), latest = trace.length ? trace[trace.length - 1].ratio : null;
     pen.lineWidth = 3;
-    for (const [size, color] of [[1, "#a9c8ff"], [latest, "#ffc83d"]]) if (size) {
+    if (this.eye) for (const [size, color] of [[1, "#a9c8ff"], [latest, "#ffc83d"]]) if (size) {
       pen.strokeStyle = color; pen.beginPath(); pen.arc(side / 2, side / 2, size * r * side / 2 / reach, 0, 7); pen.stroke();
     }
   }
@@ -234,11 +266,12 @@ class CameraEye {
     this.turn++;
     const began = now();
     this.phase = "Looking far";
-    this.toneAt = null;
+    this.toneAt = this.startsAt = null;
     let heard = await this.unlessDropped(this.voice.say(text));
     if (!heard) heard = await this.unlessDropped(this.voice.say(text));     // once more before giving up
     if (!heard) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     const rested = Math.max(this.lastAnswer, began) + REST_SECONDS;
+    this.startsAt = Math.max(rested, now() + 0.6);
     await this.unlessDropped(wait(Math.max(0.6, rested - now())));
     if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(ANSWER_TONE);
@@ -249,6 +282,7 @@ class CameraEye {
     if (!await this.unlessDropped(this.voice.wake())) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
     this.voice.tone(LOW_TONE);
     this.lastAnswer = now();
+    this.phase = "Done";
     return this.toneAt;
   }
 
@@ -323,11 +357,12 @@ class LiveApp {
     });
   }
 
-  open() { this.close(); this.screen.show("intro", { alone: this.solo ?? COMPUTER, computer: COMPUTER }); }
+  open() { this.close(); this.screen.show("intro", { alone: this.solo ?? COMPUTER, computer: COMPUTER, sound: this.sound }); }
   close() {
     if (this.talk) this.talk.stop();
     if (this.eye) this.eye.close();
     this.voice.hush();
+    this.voice.muted = false;           // the demo has its own sound switch
     this.talk = this.eye = this.learning = this.speaking = this.telling = null;
   }
 
@@ -350,8 +385,9 @@ class LiveApp {
   }
 
   async startCamera() {
-    this.voice.unlock();
     this.alone = this.solo = this.screen.find("alone").checked;
+    if (COMPUTER) { this.sound = this.screen.find("sound").checked; this.voice.muted = !this.sound; }
+    this.voice.unlock();
     const problem = text => { const line = this.screen.find("problem"); line.textContent = text; line.scrollIntoView({ block: "center" }); };
     problem("Starting the camera…");
     if (this.starting) return;            // they left and came back while it was starting
@@ -389,21 +425,26 @@ class LiveApp {
       if (t - (this.checkedAt || 0) < 0.5) return;
       this.checkedAt = t;
       const h = eye.health(), checks = [
-        [h.found, "Eye found", "Looking for an eye. Center one eye in the picture.", FIND_EYE],
-        [h.width >= NEEDED_WIDTH, "Close enough", "Move the phone closer."],
+        ...(COMPUTER ? [[h.face, "Face found", FIND_EYE], [!h.dark, "", "It's too dark to read the pupil. Turn on a lamp."]] : []),
+        [h.found, "Eye found", COMPUTER ? "Looking for your eye. Hold still." : "Looking for an eye. Center one eye in the picture.", COMPUTER ? "Looking for your eye. Hold still." : FIND_EYE],
+        [h.width >= NEEDED_WIDTH, "Close enough", COMPUTER ? "Move the camera closer to your eye." : "Move the phone closer."],
         [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
       ];
       if (this.alone) {
         if (!this.voice.canPlay()) this.voice.wake();
         const more = [[this.voice.canPlay(), "", "The sound stopped. Tap the screen."], [eye.tracker.network, "", "The eye model didn't load. Reload the page."], [!eye.sleepy || this.warned, "", SLEEPY]];
-        this.guide(t, [...more, ...checks].find(([ok]) => !ok));
+        if (!COMPUTER || eye.phone) this.guide(t, [...more, ...checks].find(([ok]) => !ok));      // practice doesn't start by itself with a camera that can't work
       }
       if (eye.sleepy) checks.push([false, "", SLEEPY]);
       if (h.speed < 8) checks.push([false, "", "It is running slowly, so answers may be less reliable."]);
       if (!eye.tracker.network) checks.push([false, "", "The eye model didn't load, so a weaker method is in use. Close this tab and open it again."]);
       screen.find("facts").textContent = h.facts;
-      const html = checks.map(([ok, good, bad]) => `<div class="${ok ? "ok" : ""}">${ok ? good : bad}</div>`).join("");
+      const first = checks.findIndex(([ok]) => !ok);
+      const html = checks.filter(([ok, good], i) => ok ? good : !COMPUTER || i === first)      // on a computer, one thing to fix at a time
+        .map(([ok, good, bad]) => `<div class="${ok ? "ok" : ""}">${ok ? good : bad}</div>`).join("");
       if (html !== this.checksShown || !screen.find("checks").innerHTML) screen.find("checks").innerHTML = this.checksShown = html;
+    } else if (screen.find("balloon")) {
+      screen.drawBalloon(eye.phase, eye.startsAt === null ? null : eye.startsAt - t, eye.health().found);
     } else if (screen.find("line") && screen.name !== "unsure") {
       if (eye.tracker.count % 3) return;                    // drawing is slow, so not every frame
       const start = eye.toneAt === null ? t - 2 : eye.toneAt - 2;
@@ -422,8 +463,9 @@ class LiveApp {
     if (steady < (text ? 2 : 3) && !(text && quiet > 8)) return;     // if it keeps changing, say the newest one anyway
     this.repeats = same ? this.repeats + 1 : 0;
     this.guided = text;
+    if (!text && this.screen.find("ready")) this.screen.find("ready").hidden = false;
     if (text === SLEEPY) this.warned = true;
-    this.speak(text || (this.eye.model ? `I can see your pupil. Look at the ${FAR}. After each high tone, look at the dot for yes, or keep looking at the ${FAR} for no. Questions start now.` : `I can see your pupil. Keep your head still and look at the ${FAR}. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.`)).then(heard => {
+    this.speak(text || (this.eye.model ? (COMPUTER ? "I can see your pupil. When the balloon takes off, look at the dot for yes, or keep looking at the balloon for no. Questions start now." : "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now.") : COMPUTER ? "I can see your pupil. Keep your head still and look at the balloon. Practice takes about 3 minutes. It starts now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
       this.guidedAt = now();
       // Only if they heard it, and the eye didn't get lost while it was talking.
       if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.eye.model ? this.begin() : this.learn();
@@ -437,8 +479,15 @@ class LiveApp {
     const using = stream.getVideoTracks()[0].label;
     list.innerHTML = cameras.map(d => `<option${d.label === using ? " selected" : ""}>${safe(d.label)}</option>`).join("");
     list.closest(".cameras").hidden = false;
-    this.screen.find("no-iphone").hidden = cameras.some(d => /iphone/i.test(d.label));
+    this.screen.find("no-iphone").hidden = this.eye.phone;
+    this.screen.find("using").textContent = this.eye.phone ? `Using ${using}` : `Using ${using}, this computer's own camera. It usually can't see a dark pupil.`;
     list.onchange = () => { localStorage.camera = list.value; this.restartCamera(); };
+    // Switches by itself when an iPhone shows up.
+    navigator.mediaDevices.ondevicechange = async () => {
+      if (this.screen.name !== "aim" || !this.eye || this.eye.phone) return;
+      const found = (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === "videoinput" && /iphone/i.test(d.label) && !/desk view/i.test(d.label));
+      if (found && this.screen.name === "aim" && !this.eye.phone) { delete localStorage.camera; this.restartCamera(); }
+    };
   }
 
   // Looks for cameras again, or changes to the one just picked.
@@ -481,7 +530,7 @@ class LiveApp {
     try {
       while (todo.length) {
         const yes = todo.shift();
-        const text = yes ? "At the tone, look at the dot." : `At the tone, keep looking at the ${FAR}.`;
+        const text = COMPUTER ? (yes ? "When it takes off, look at the dot." : "Keep looking at the balloon.") : yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
         this.screen.show("practice", { text, done: rows.length, of });
         const { row, trace } = await eye.example(unread + text);
         if (mine !== this.learning) return;

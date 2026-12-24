@@ -8,8 +8,9 @@
   let wantsNear = false, near = false, lamp = false, target = 0.46, size = 0.46, drift = 0, blink = 0;
 
   const mind = text => {                       // what this patient would answer
+    if (/^I can see|^Paused|^Practice/.test(text)) return null;
     if (/look at the dot/.test(text)) return true;
-    if (/looking at the (wall|screen)/.test(text)) return false;
+    if (/looking at the (wall|balloon)/.test(text)) return false;
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
     if (text === "Should I say it now?") return window.OFFERED.startsWith(plan.target);
     if (text === "Did I get it wrong?") return !window.OFFERED.startsWith(plan.target);
@@ -31,6 +32,16 @@
     if (plan.lampAfter && heard.length > plan.lampAfter) setTimeout(() => { lamp = hz === 1150; }, 500);
     return start.apply(this, a);
   };
+
+  // On a computer there is no sound: the patient reads the screen and watches the balloon.
+  if (plan.computer) addEventListener("DOMContentLoaded", () => {
+    const say = Voice.prototype.say;
+    Voice.prototype.say = function (text) { if (this.muted) { heard.push(text); const m = mind(text); if (m !== null) wantsNear = m; } return say.call(this, text); };
+    let was = false;
+    setInterval(() => { const b = document.querySelector("[data-balloon]"), up = !!b && b.classList.contains("up"); if (up !== was) setTimeout(() => { near = up && wantsNear; }, 400); was = up; }, 50);
+    // The cartoon has no face, so the face finder is replaced too..
+    FaceFinder.load = async () => ({ find: () => plan.noFace ? null : [[540, 960, 82]] });
+  });
 
   const c = document.createElement("canvas"), p = c.getContext("2d");
   c.width = 1080; c.height = 1920;
