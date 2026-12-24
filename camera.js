@@ -16,7 +16,7 @@ let eyeModel = null, faceFinder = null;        // loaded once, then kept for the
 const NOT_PHONE = /facetime|built-in|macbook|integrated/i;     // a computer's own camera
 const now = () => performance.now() / 1000;
 const CHANGED = new Error("paused or stopped while waiting");
-const TOO_DARK = 70;        // the skin and the white of the eye should be at least this bright, from 0 to 255
+const TOO_DARK = 90;        // the skin and the white of the eye should be at least this bright, from 0 to 255
 const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then go on.";
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
