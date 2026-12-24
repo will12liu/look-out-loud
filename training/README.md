@@ -132,7 +132,7 @@ None of the 15 test people are in any of these.
 | Same photos made dark | 30% | 6% |
 | Average error on the 15 people | 0.013 | 0.015 |
 
-It also got worse at two things: it reads more pupils that glare hides, and its readings jitter a little more. Real side views are still hard to measure. `round3/` holds the scripts we ran, in this order: `coco_get.py`, `neg.py make`, `akprep.py`, `real_eyes9.py`, `run7a.sh`, `run8.sh`, `train_quality9.py`. They are a record: they need the photos and our marks, which are not here. The commands above make the earlier network, and the accuracy table further up was measured with it.
+It also got worse at two things: it reads more pupils that glare hides, and its readings jitter a little more. In pictures that were darkened and then compressed, as a camera link might do, it kept reading but got the size wrong, so the app refuses dim pictures. Real side views are still hard to measure. `round3/` holds the scripts we ran, in this order: `coco_get.py`, `neg.py make`, `akprep.py`, `real_eyes9.py`, `run7a.sh`, `run8.sh`, `train_quality9.py`. They are a record: they need the photos and our marks, which are not here. The commands above make the earlier network, and the accuracy table further up was measured with it.
 
 ## The starter model
 
