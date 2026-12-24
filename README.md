@@ -79,7 +79,7 @@ The demo and the real eye run the same `conversation.js`, `guesser.js` and yes/n
 
 **When it stops by itself.** It pauses instead of guessing if the picture freezes, if the phone's sound stops, if a question couldn't be spoken, or after 3 unreadable answers in a row.
 
-**The eye model.** We trained `engine/eye_model.onnx` on drawn eyes, real eye photos and everyday photos without a close-up eye (credits below). On photos of 15 people it had never seen, it was off by 0.016 of the iris size on average. The version before it was off by 0.013, but it took something else for an eye in 30% of 599 everyday photos, on the first guess. This one does that in 0.2%. The first version, trained only on drawn eyes, was off by 0.042. AI marked the outlines we measured against, and no person has checked them. It also says how much it doubts each reading, and `engine/pupil.js` skips the doubtful ones, so always replace those two files together.
+**The eye model.** We trained `engine/eye_model.onnx` on drawn eyes, real eye photos and everyday photos without a close-up eye (credits below). On photos of 15 people it had never seen, it was off by 0.015 of the iris size on average. An earlier version was off by 0.013, but it took something else for an eye in 30% of 544 everyday photos, on the first guess. This one does that in 0.4%. It also loses the pupil less often in dark or blurry pictures. Its weak spots are pupils hidden by glare, which it sometimes reads anyway, and eyes seen from the side. The first version, trained only on drawn eyes, was off by 0.042. AI marked the outlines we measured against, and no person has checked them. It also says how much it doubts each reading, and `engine/pupil.js` skips the doubtful ones, so always replace those two files together.
 
 ## What was tested
 
@@ -132,10 +132,11 @@ Answering through the pupil is not our idea. What we are trying is an ordinary p
 - A 2022 study used the near look to play a game, with an infrared camera on glasses. https://www.mdpi.com/2079-9292/11/22/3713
 - Mathôt et al. (2016). The Mind-Writing Pupil. PLOS ONE 11(2), e0148805. https://doi.org/10.1371/journal.pone.0148805
 
-The eye model also learned from real photos. These two sets of eyes are CC BY 4.0:
+The eye model also learned from real photos. These three sets of eyes are CC BY 4.0:
 
 - Kwang-Keun Oh, clinic photos of irises. They came without pupil outlines. A program Claude wrote fitted them, and no person has checked them. https://doi.org/10.5281/zenodo.4381080
 - MyaMashudi, MIREIS. https://doi.org/10.5281/zenodo.15735333
+- Akturk, Aydemir and Hama Rashid, Classification of Eye Images by Personal Details. We used adults only. Claude agents marked them, and no person has checked the marks. https://zenodo.org/records/6979284
 
 It learned what is not an eye from everyday photos in [COCO 2017](https://cocodataset.org), by many Flickr photographers. [This list](training/pupil_finder/not-an-eye-photo-credits.csv) has each photo's link and license (CC BY 2.0, CC BY-SA 2.0 or no known copyright restrictions). The photos are not in this repo.
 

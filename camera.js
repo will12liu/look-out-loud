@@ -16,7 +16,7 @@ let eyeModel = null, faceFinder = null;        // loaded once, then kept for the
 const NOT_PHONE = /facetime|built-in|macbook|integrated/i;     // a computer's own camera
 const now = () => performance.now() / 1000;
 const CHANGED = new Error("paused or stopped while waiting");
-const TOO_DARK = 45;        // the skin and the white of the eye should be at least this bright, from 0 to 255
+const TOO_DARK = 70;        // the skin and the white of the eye should be at least this bright, from 0 to 255
 const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questions. Turn the volume up, turn off silent mode, then go on.";
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
@@ -221,9 +221,11 @@ class CameraEye {
     const recent = this.tracker.found.filter(f => f.t > now() - 5);
     const last = recent.filter(f => f.m && f.t > now() - 2).pop();      // so a blink doesn't look like a lost eye
     const share = recent.filter(f => f.m).length / recent.length, bright = this.eyeLight;
-    const width = last ? Math.round(2 * last.m.eye[2]) : 0;
+    const spot = this.faces && this.tracker.eye;                         // the face shows where the eye is, even if the pupil can't be read
+    const width = last ? Math.round(2 * last.m.eye[2]) : spot ? Math.round(2 * spot[2]) : 0;
     return {
       found: !!last,
+      eyeThere: !!last || !!spot,
       width,
       enough: recent.length >= 10,
       clear: this.wasClear = recent.length >= 10 && share > (this.wasClear ? 0.55 : 0.75),      // once it is good, small dips don't matter
@@ -237,7 +239,8 @@ class CameraEye {
   drawView(canvas) {
     const pen = canvas.getContext("2d"), side = canvas.width, { video } = this, { left, top, w, h } = this.view();
     pen.fillStyle = "#000"; pen.fillRect(0, 0, side, side);
-    if (this.eye) this.shown = { eye: this.eye.eye, at: now() };
+    const spot = this.eye ? this.eye.eye : this.faces && this.tracker.eye;
+    if (spot) this.shown = { eye: spot, at: now() };
     if (!this.shown || now() - this.shown.at > 1.5) {               // no eye: show everything, to help aim
       const s = side / Math.max(w, h);
       pen.drawImage(video, left, top, w, h, (side - w * s) / 2, (side - h * s) / 2, w * s, h * s);
@@ -431,9 +434,9 @@ class LiveApp {
       this.checkedAt = t;
       const h = eye.health(), checks = [
         ...(COMPUTER ? [[h.face, "Face found", FIND_EYE], [!h.dark, "", TURN_ON]] : []),
-        [h.found, "Eye found", COMPUTER ? "Looking for your eye. Hold still." : "Looking for an eye. Center one eye in the picture.", COMPUTER ? "Looking for your eye. Hold still." : FIND_EYE],
+        [h.eyeThere, "Eye found", COMPUTER ? "Looking for your eye. Hold still." : "Looking for an eye. Center one eye in the picture.", COMPUTER ? "Looking for your eye. Hold still." : FIND_EYE],
         [h.width >= NEEDED_WIDTH, "Close enough", COMPUTER ? "Move the camera closer to your eye." : "Move the phone closer."],
-        [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
+        [h.clear, "Pupil is clear", h.enough ? COMPUTER ? "I can't see the pupil. Open your eye wide, and move the lamp to the side." : "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
       ];
       if (this.alone) {
         if (!this.voice.canPlay()) this.voice.wake();
@@ -523,7 +526,7 @@ class LiveApp {
   async learn() {
     this.tapped();
     if (COMPUTER) {                       // practice would only miss every answer
-      const h = this.eye.health(), problem = !h.face ? FIND_EYE : h.dark ? TURN_ON : !h.found ? "I can't find your eye yet." : h.width < NEEDED_WIDTH ? "The camera is too far from your eye." : !h.clear ? "I can't see your pupil well enough yet." : "";
+      const h = this.eye.health(), problem = !h.face ? FIND_EYE : h.dark ? TURN_ON : !h.eyeThere ? "I can't find your eye yet." : h.width < NEEDED_WIDTH ? "The camera is too far from your eye." : !h.clear ? "I can't see your pupil well enough yet." : "";
       if (problem) { this.screen.find("not-yet").textContent = `Practice can't start yet. ${problem}${this.eye.phone ? "" : " This computer's own camera is usually too weak. Connect your iPhone."}`; this.screen.find("not-yet").hidden = false; return; }
     }
     if (this.talk) { this.talk.stop(); this.talk = null; }

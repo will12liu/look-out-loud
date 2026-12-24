@@ -116,7 +116,23 @@ This is the recipe, not an exact replay: we trained in several rounds, so you wi
 
 **What didn't help:** two longer runs on a Mac, about 50,000 steps each on drawn and 3D-rendered eyes without real photos. They were off by 0.018 and 0.019 on the 15 people, against 0.013 for the network we used at the time.
 
-**What changed on Dec 24:** in a real try, the app took a black and white shirt for an eye. So we trained the network again, now also on everyday photos marked "no eye here", more real eye photos, and darker and blurrier copies. It takes 0.2% of 599 everyday photos for an eye on its first guess, down from 30%. The price is a slightly larger error on the 15 people, 0.016 instead of 0.013, and more lost frames on a video with a window reflected in the eye. The commands above make the earlier network, and the accuracy table further up was measured with it. `not-an-eye-photo-credits.csv` lists the everyday photos.
+**What changed on Dec 24:** in a real try, the app took a black and white shirt for an eye. So we trained the network again, now also on:
+
+- 57,416 cut-outs without an eye, most of them from 2,800 everyday COCO photos. `not-an-eye-photo-credits.csv` lists the photos.
+- 205 more eye photos of 49 adults, plus 41 where glare hides the pupil, to teach it doubt. They come from Akturk, Aydemir and Hama Rashid, [zenodo.org/records/6979284](https://zenodo.org/records/6979284), CC BY 4.0. Claude agents marked them, and no person has checked the marks.
+- Darker, blurrier and shakier copies, half-closed lids, and eyes squashed as if seen from the side.
+
+None of the 15 test people are in any of these.
+
+| | Before | Now |
+|---|---|---|
+| Took one of 544 everyday photos for an eye, first guess | 30% | 0.4% |
+| Same, if it may guess 12 times | 92% | 1.7% |
+| Lost the pupil in 79 photos of 19 new people | 11% | 9% |
+| Same photos made dark | 30% | 6% |
+| Average error on the 15 people | 0.013 | 0.015 |
+
+It also got worse at two things: it reads more pupils that glare hides, and its readings jitter a little more. Real side views are still hard to measure. `round3/` holds the scripts we ran, in this order: `coco_get.py`, `neg.py make`, `akprep.py`, `real_eyes9.py`, `run7a.sh`, `run8.sh`, `train_quality9.py`. They are a record: they need the photos and our marks, which are not here. The commands above make the earlier network, and the accuracy table further up was measured with it.
 
 ## The starter model
 
