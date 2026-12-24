@@ -7,7 +7,8 @@ const ZOOM = 2;
 const NEEDED_WIDTH = 50;    // the iris must be this many pixels wide
 // On a computer, the iPhone can be the camera (Apple calls it Continuity Camera).
 // The computer's screen shows the questions and is also the far thing to look at.
-const COMPUTER = matchMedia("(pointer: fine) and (min-width: 900px)").matches;
+// Asks for the size of the whole screen, because a tab that opens in the background has no size yet.
+const COMPUTER = matchMedia("(pointer: fine)").matches && screen.width >= 900;
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
@@ -20,6 +21,7 @@ const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questio
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
 const FIND_EYE = COMPUTER ? "I can't see a face. Get both eyes in the picture." : "I can't see an eye. Point the back camera at one eye, about 35 centimeters away.";
+const TURN_ON = "It's too dark to read the pupil. Turn on a lamp.";
 const SLEEPY = COMPUTER ? "This computer may go to sleep. Keep it awake." : "This phone may lock itself. In Settings, set Auto-Lock to Never.";
 // The same reasons, for someone alone who only hears them.
 const OUT_LOUD = {
@@ -199,10 +201,10 @@ class CameraEye {
     if (eye) {
       this.facedAt = t;
       if (!tracker.eye || tracker.lost > 1 || !isThatEye(tracker.eye, eye)) {
-        if (tracker.eye && !isThatEye(tracker.eye, eye)) tracker.found = tracker.found.filter(f => f.t < t - FACE_EVERY);    // those weren't of this eye
+        if (tracker.eye && Math.hypot(tracker.eye[0] - eye[0], tracker.eye[1] - eye[1]) > eye[2]) tracker.found = tracker.found.filter(f => f.t < t - FACE_EVERY);    // those weren't of this eye
         tracker.eye = eye;
       }
-    } else if (t - this.facedAt > FACE_GONE) tracker.eye = null;
+    } else if (t - this.facedAt > (tracker.lost < 5 ? 4 * FACE_GONE : FACE_GONE)) tracker.eye = null;     // a pen can hide the face while the eye is still seen
   }
 
   // Light shrinks the pupil too, and that looks the same as a near look.
@@ -225,7 +227,7 @@ class CameraEye {
       width,
       enough: recent.length >= 10,
       clear: this.wasClear = recent.length >= 10 && share > (this.wasClear ? 0.55 : 0.75),      // once it is good, small dips don't matter
-      face: !this.faces || now() - this.facedAt < FACE_GONE,
+      face: !this.faces || !!this.tracker.eye || now() - this.facedAt < FACE_GONE,
       dark: bright < TOO_DARK,
       speed: this.times.length / 2,
       facts: `${this.video.videoWidth} x ${this.video.videoHeight}, ${COMPUTER ? "" : this.crop === 1 ? "camera zoom, " : "no camera zoom, "}iris ${width} pixels, ${Math.round(this.times.length / 2)} pictures a second. ${this.lens}${this.modelError ? `. Model error: ${this.modelError}` : ""}${this.faceError ? `. Face finder error: ${this.faceError}` : ""}`,
@@ -306,7 +308,10 @@ class CameraEye {
     const tone = await this.watch(text);
     const trace = choosePupils(this.tracker.found).filter(p => p.t > tone - 2);
     await this.unlessDropped(wait(0.4));               // so the next words don't start over the low tone
-    return { row: this.lightChanged(tone) ? null : makeFeatures(trace, tone, SHAPE), trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
+    const light = this.lightChanged(tone), row = light ? null : makeFeatures(trace, tone, SHAPE);
+    const seen = trace.length ? trace.filter(p => p.ratio !== null).length / trace.length : 0;
+    const why = row ? "" : trace.length < 15 ? "The camera sent almost no pictures. Keep this page in front." : light ? "The light on your face changed. Keep the lamp and the room steady." : `I could only see your pupil ${Math.round(100 * seen)}% of the time.${COMPUTER && !this.phone ? " This computer's own camera is usually too weak for that. Use an iPhone." : " Hold still, and keep the lamp's reflection off your pupil."}`;
+    return { row, why, trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
   }
 
   pause() {
@@ -425,7 +430,7 @@ class LiveApp {
       if (t - (this.checkedAt || 0) < 0.5) return;
       this.checkedAt = t;
       const h = eye.health(), checks = [
-        ...(COMPUTER ? [[h.face, "Face found", FIND_EYE], [!h.dark, "", "It's too dark to read the pupil. Turn on a lamp."]] : []),
+        ...(COMPUTER ? [[h.face, "Face found", FIND_EYE], [!h.dark, "", TURN_ON]] : []),
         [h.found, "Eye found", COMPUTER ? "Looking for your eye. Hold still." : "Looking for an eye. Center one eye in the picture.", COMPUTER ? "Looking for your eye. Hold still." : FIND_EYE],
         [h.width >= NEEDED_WIDTH, "Close enough", COMPUTER ? "Move the camera closer to your eye." : "Move the phone closer."],
         [h.clear, "Pupil is clear", h.enough ? "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
@@ -465,7 +470,7 @@ class LiveApp {
     this.guided = text;
     if (!text && this.screen.find("ready")) this.screen.find("ready").hidden = false;
     if (text === SLEEPY) this.warned = true;
-    this.speak(text || (this.eye.model ? (COMPUTER ? "I can see your pupil. When the balloon takes off, look at the dot for yes, or keep looking at the balloon for no. Questions start now." : "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now.") : COMPUTER ? "I can see your pupil. Keep your head still and look at the balloon. Practice takes about 3 minutes. It starts now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
+    this.speak(text || (this.eye.model ? (COMPUTER ? "I can see your pupil. When the balloon takes off, look at the pen tip for yes, or keep looking at the balloon for no. Questions start now." : "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now.") : COMPUTER ? "I can see your pupil. Keep your head still and look at the balloon. Practice takes about 3 minutes. It starts now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
       this.guidedAt = now();
       // Only if they heard it, and the eye didn't get lost while it was talking.
       if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.eye.model ? this.begin() : this.learn();
@@ -517,6 +522,10 @@ class LiveApp {
 
   async learn() {
     this.tapped();
+    if (COMPUTER) {                       // practice would only miss every answer
+      const h = this.eye.health(), problem = !h.face ? FIND_EYE : h.dark ? TURN_ON : !h.found ? "I can't find your eye yet." : h.width < NEEDED_WIDTH ? "The camera is too far from your eye." : !h.clear ? "I can't see your pupil well enough yet." : "";
+      if (problem) { this.screen.find("not-yet").textContent = `Practice can't start yet. ${problem}${this.eye.phone ? "" : " This computer's own camera is usually too weak. Connect your iPhone."}`; this.screen.find("not-yet").hidden = false; return; }
+    }
     if (this.talk) { this.talk.stop(); this.talk = null; }
     const { eye } = this, mine = this.learning = {};
     const todo = [], rows = [], labels = [], traces = [];
@@ -530,11 +539,11 @@ class LiveApp {
     try {
       while (todo.length) {
         const yes = todo.shift();
-        const text = COMPUTER ? (yes ? "When it takes off, look at the dot." : "Keep looking at the balloon.") : yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
+        const text = COMPUTER ? (yes ? "When it takes off, look at the pen tip." : "Keep looking at the balloon.") : yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
         this.screen.show("practice", { text, done: rows.length, of });
-        const { row, trace } = await eye.example(unread + text);
+        const { row, trace, why } = await eye.example(unread + text);
         if (mine !== this.learning) return;
-        unread = row ? "" : "I couldn't read that one. ";
+        unread = row || COMPUTER ? "" : "I couldn't read that one. ";
         if (row) {
           rows.push(row); labels.push(yes); traces.push(trace);
           if (todo.length) continue;
@@ -546,8 +555,13 @@ class LiveApp {
           continue;
         }
         todo.push(yes);                                     // blinks or a light change: try this one again later
-        if (++missed === 5) return this.stopPractice(SPOILED);
-        for (let i = 0; i < 5 && this.alone && !eye.health().found; i++) {
+        if (++missed === (COMPUTER ? 3 : 5)) return this.stopPractice(COMPUTER ? `Practice stopped, because I missed 3 answers. ${why}` : SPOILED);
+        if (COMPUTER) {                                     // never repeat one without saying why
+          this.screen.show("missed", { why, done: rows.length, of });
+          await eye.unlessDropped(this.voice.say(`I couldn't read that one. ${why}`));
+          await eye.unlessDropped(wait(1));
+        }
+        for (let i = 0; !COMPUTER && i < 5 && this.alone && !eye.health().found; i++) {
           await eye.unlessDropped(this.speak(FIND_EYE));
           await eye.unlessDropped(wait(4));
         }

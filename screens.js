@@ -22,7 +22,16 @@ const reading = `<div class="reading"><div class="turn" data-turn><strong data-r
 // while looking at the dot, and it never changes size or color, so the screen's brightness stays the same.
 const balloon = `<div class="scene" aria-hidden="true"><svg class="road" viewBox="0 0 400 700" preserveAspectRatio="none"><path d="M0 610H400V700H0Z" fill="#6b4a35"/><path d="M196 610H204L290 700H110Z" fill="#8a6a55"/></svg>
   <svg class="balloon" data-balloon viewBox="0 0 200 260"><path d="M100 4C44 4 8 46 8 98C8 146 52 176 78 206H122C148 176 192 146 192 98C192 46 156 4 100 4Z" fill="#ffc83d"/><path d="M100 4C74 4 62 46 62 98C62 146 82 176 90 206H110C118 176 138 146 138 98C138 46 126 4 100 4Z" fill="#a9c8ff"/><path d="M82 208L86 230M118 208L114 230" stroke="#fff" stroke-width="3"/><rect x="82" y="229" width="36" height="27" rx="5" fill="#fff"/></svg></div>
-  <div class="turn" data-turn role="status"><strong data-read>Look at the balloon</strong></div><p class="how"><b>Yes:</b> look at the dot. <b>No:</b> keep looking at the balloon.</p><p class="lost" data-size></p>`;
+  <div class="turn" data-turn role="status"><strong data-read>Look at the balloon</strong></div><p class="how"><b>Yes:</b> look at the pen tip. <b>No:</b> keep looking at the balloon.</p><p class="lost" data-size></p>`;
+// The setup on a computer, from the side.
+const macView = `<svg class="mac" viewBox="0 0 860 150" role="img" aria-label="From the side: your eye, a pen tip 15 cm away, the iPhone 25 cm away and a little lower, and this screen 2 m away.">
+  <path class="to-far" d="M66 52L770 44"/><path class="to-near" d="M66 52L196 56"/>
+  <path d="M10 52Q36 22 66 52Q36 82 10 52Z" fill="#fff"/><circle cx="52" cy="52" r="10" class="pupil"/>
+  <path d="M204 57L222 62L238 112L226 116L210 66Z" class="dot"/><text x="236" y="40" text-anchor="middle">pen tip: yes</text>
+  <rect x="318" y="66" width="13" height="58" rx="4" fill="currentColor"/><rect x="311" y="72" width="8" height="14" rx="2" fill="currentColor"/><text x="342" y="100">iPhone, a little lower</text>
+  <rect x="770" y="6" width="12" height="92" rx="4" fill="currentColor"/><path d="M776 98V122M740 122H806" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><text x="756" y="28" text-anchor="end">balloon on this screen: no</text>
+  <path class="size" d="M66 128V140M66 134H204M204 128V140"/><text x="135" y="122" text-anchor="middle">15 cm</text><text x="324" y="146" text-anchor="middle">25 cm</text><text x="640" y="122" text-anchor="middle">2 m (6 ft)</text>
+</svg>`;
 const answerView = v => v.live && COMPUTER ? balloon : reading;
 // What the eye reports -> [the words on the screen, the color of the box]
 const TURNS = {
@@ -69,13 +78,13 @@ const SCREENS = {
     buttons(["aim", "Check the camera"], ["resume", "Continue", true])],
 
   // On a computer, with the iPhone as its camera. The computer stands where the far wall would be.
-  intro: v => v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>
+  intro: v => v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>${macView}
     <dl class="steps">
-      <dt>iPhone</dt><dd>It becomes this computer's camera. Lock it and put it on a stand 25&nbsp;cm (10&nbsp;in) from your face, just below your view of this screen, back camera facing you. Both eyes must be in the picture.</dd>
-      <dt>This screen</dt><dd>2&nbsp;m (6&nbsp;ft) away, straight ahead. <b>Looking at its balloon means no.</b></dd>
-      <dt>Dot</dt><dd>A sticker on a pen, 15&nbsp;cm (6&nbsp;in) from your eyes. <b>Looking at it means yes.</b></dd>
+      <dt>iPhone</dt><dd>It becomes this computer's camera. Lock it and put it on a stand just below your view of this screen, back camera facing you. Both eyes must be in the picture.</dd>
+      <dt>Pen</dt><dd>A real pen, taped to something so it stays still. <b>Looking at its tip means yes</b>, because looking at something near makes your pupil shrink.</dd>
+      <dt>Screen</dt><dd><b>Looking at the balloon means no.</b> It is far away, so your pupil stays wide.</dd>
       <dt>Lamp</dt><dd>One, to the side. Keep the light steady.</dd></dl>
-    <p class="tell"><b>Answer when the balloon takes off.</b> It floats up for 5 seconds. At the dot, count slowly to 5, then look back at the balloon.</p>
+    <p class="tell"><b>Answer when the balloon takes off.</b> It floats up for 5 seconds. At the pen, count slowly to 5, then look back at the balloon.</p>
     <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}><span><b>Start practice by itself</b> once it sees your pupil.</span></label>
     <label class="alone"><input type="checkbox" data-sound${v.sound ? " checked" : ""}><span><b>Use sound too.</b> It works without.</span></label>
     <p class="tiny">No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
@@ -92,7 +101,7 @@ const SCREENS = {
     <p class="tiny">No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
     <p data-problem role="alert"></p>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])],
 
-  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">${COMPUTER ? "Look at this screen" : "Put their eye in the middle"}</div>${v.note ? `<p class="alarm">${safe(v.note)}</p>` : ""}<div class="target"><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas></div><div class="checks" data-checks role="status"></div><p class="ready" data-ready hidden>Ready. Practice starts now.</p><p class="tiny" data-facts></p>
+  aim: v => ["", statusLine("Set up", "2 of 3") + `<div class="big">${COMPUTER ? "Look at this screen" : "Put their eye in the middle"}</div>${v.note ? `<p class="alarm">${safe(v.note)}</p>` : ""}<div class="target"><canvas class="view" data-view width="400" height="400" role="img" aria-label="Camera view of the eye"></canvas></div><div class="checks" data-checks role="status"></div><p class="alarm" data-not-yet role="alert" hidden></p><p class="ready" data-ready hidden>Ready. Practice starts now.</p><p class="tiny" data-facts></p>
     <div class="cameras" hidden><b data-using></b><label>Camera <select id="cameras" data-cameras></select></label><p class="alarm" data-no-iphone hidden>Connect your iPhone, and this page switches to it by itself. Plug it into this computer with its cable, tap Trust if it asks, then lock it. <button class="line" data-do="cameras">Look again</button></p></div><div class="push"></div>` +
     buttons(...(v.learned ? [["learn", "Practice again"], ["resume", "Continue", true]] : [["learn", "Start practice", true]]))],
 
@@ -100,9 +109,12 @@ const SCREENS = {
     (COMPUTER ? balloon : (/dot|wall/.test(v.text) ? sideView(v.text.includes("dot") ? "near" : "far") : "") + reading) +
     `<p class="push">It learns this eye before it asks anything.</p>` + buttons(["aim", "Stop"])],
 
+  // The answer couldn't be read. It has the same background as practice, so the pupil has time to settle.
+  missed: v => ["", statusLine(`Practice ${Math.min(v.done + 1, v.of)} of ${v.of}`, "Not counted") + dots(v.done, v.of) + `<div class="fill">${huge("I couldn't read that one.")}<p class="say">${safe(v.why)}</p><p class="say"><b>One more try.</b></p></div>` + buttons(["aim", "Stop"])],
+
   learned: v => v.works
     ? ["blue", statusLine("Practice done") + `<div class="fill">${huge("It can read this eye, but not perfectly.")}${dots(v.right, v.of)}<p class="say"><b>${v.right} of ${v.of}</b> practice answers read right, before learning anything about this person. A near look shrank the pupil by <b>${percent(v.shrink)}%</b>.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
-    : ["yellow", statusLine("Practice done") + `<div class="fill">${huge("It can't read this eye yet.")}<p class="say">The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you fixed something in the setup, reload the page to start again." : "Check for glare on the pupil, and that the dot is 15 cm away. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
+    : ["yellow", statusLine("Practice done") + `<div class="fill">${huge("It can't read this eye yet.")}<p class="say">The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you fixed something in the setup, reload the page to start again." : `Check for glare on the pupil, and that the ${COMPUTER ? "pen tip" : "dot"} is 15 cm away. It won't ask questions until this works.`}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
 };
 
 class Screen {

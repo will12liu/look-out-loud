@@ -9,7 +9,7 @@
 
   const mind = text => {                       // what this patient would answer
     if (/^I can see|^Paused|^Practice/.test(text)) return null;
-    if (/look at the dot/.test(text)) return true;
+    if (/look at the (dot|pen tip)/.test(text)) return true;
     if (/looking at the (wall|balloon)/.test(text)) return false;
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
     if (text === "Should I say it now?") return window.OFFERED.startsWith(plan.target);

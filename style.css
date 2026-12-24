@@ -241,6 +241,16 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
    that gets brighter during an answer: light shrinks the pupil too. */
 .cameras { display: grid; gap: 10px; }
 .cameras label { display: grid; gap: 6px; font-weight: 600; }
+.mac { width: 100%; max-width: 860px; font-size: 20px; font-weight: 600; }
+.mac text { fill: currentColor; }
+.mac .pupil { fill: var(--ink); }
+.mac .dot { fill: var(--yellow); }
+.mac .to-far, .mac .to-near { stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 5 6; }
+.mac .size { fill: none; stroke: currentColor; stroke-width: 2; }
+#live .scene { position: relative; width: 100%; height: 45vh; overflow: hidden; background: var(--night-2); }
+#live .road { position: absolute; inset: 0; width: 100%; height: 100%; }
+#live .balloon { position: absolute; left: 50%; bottom: 8%; height: 46%; transform: translate(-50%, 0); transition: transform 0.9s ease-in-out; }
+#live .balloon.up { transform: translate(-50%, -92%); transition: transform 5s cubic-bezier(0.3, 0, 0.7, 1); }
 @media (pointer: fine) and (min-width: 900px) {
   #live .screen { max-width: 1180px; padding: 32px 40px; }
   #live .steps { font-size: 20px; }
@@ -249,7 +259,7 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
   #live .screen { position: relative; }
   #live .target { position: absolute; right: 40px; top: 90px; width: 460px; }
   #live .view { max-height: none; }
-  #live .checks, #live .cameras, #live .tiny[data-facts] { max-width: calc(100% - 510px); }
+  #live .checks, #live .cameras, #live .screen:has(.target) .alarm, #live .target ~ .ready, #live .tiny[data-facts] { max-width: calc(100% - 510px); }
   #live:has(.screen), #live .screen { color: #fff; background: var(--night); --soft: var(--night-2); --line: #fff; --ring: var(--yellow); }
   #live .screen .three li { border-color: #fff; }
   #live .screen .three .current { color: var(--ink); }
@@ -259,11 +269,9 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
   #live .screen:has(.scene) { max-width: none; padding-right: calc(38vw + 40px); }
   #live .screen:has(.scene) .big { font-size: clamp(52px, 6vw, 96px); line-height: 1.02; }
   #live .screen:has(.scene) .list, #live .screen:has(.scene) .dots { display: none; }
-  #live .scene { position: absolute; inset: 0 0 0 auto; width: 38vw; overflow: hidden; background: var(--night-2); }
-  #live .road { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #live .balloon { position: absolute; left: 50%; bottom: 8%; height: 46%; transform: translate(-50%, 0); transition: transform 0.9s ease-in-out; }
-  #live .balloon.up { transform: translate(-50%, -92%); transition: transform 5s cubic-bezier(0.3, 0, 0.7, 1); }
+  #live .scene { position: absolute; inset: 0 0 0 auto; width: 38vw; height: auto; }
   #live .how { font-size: 24px; }
+  #live .fill .say { font-size: 36px; }
   #live .screen:has(.scene .up) .turn { opacity: 1; }
   #live .target::after { content: none; }
   #live .lost { min-height: 1.5em; font-size: 24px; font-weight: 700; color: var(--yellow); }

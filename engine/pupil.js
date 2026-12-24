@@ -383,6 +383,10 @@ async function look(getArea, width, height, eye, network) {
   };
   const iris = disc(0), pupil = disc(NET * NET);
   if (iris.n < 600) return null;
+  // The network guesses the hidden part of a covered pupil. If nearly all of it is covered by a lid, don't count it.
+  const red = image.subarray(0, NET * NET), level = (list, share) => list.sort()[Math.floor(share * (list.length - 1))];
+  const inPupil = red.filter((_, i) => chances[NET * NET + i] > 0.5), dark = level(red.filter((_, i) => chances[i] > 0.5), 0.03), skin = level(red.slice(), 0.75);
+  if (inPupil.length && inPupil.reduce((n, v) => n + (v > (dark + skin) / 2), 0) > 0.7 * inPupil.length) return null;
   return { eye: [iris.x, iris.y, iris.r], doubt, irisEdge: 0, size: pupil.n < 12 ? 0 : pupil.r / iris.r,
            center: [(pupil.x - iris.x) / iris.r, (pupil.y - iris.y) / iris.r],
            off: Math.max(Math.hypot(iris.x - x, iris.y - y) / r, 2 * Math.abs(Math.log(iris.r / r))) };   // how badly the square was placed

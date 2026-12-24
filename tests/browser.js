@@ -1,4 +1,4 @@
-// node tests/browser.js camera|computer|shirt|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|computer|shirt|missed|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, computer: { computer: true }, shirt: { computer: true, noFace: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, computer: { computer: true }, shirt: { computer: true, noFace: true }, missed: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -19,7 +19,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
   }).listen(0);
   const address = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: ["demo", "computer", "shirt"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: ["demo", "computer", "shirt", "missed"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack));
   page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|404/.test(m.text() + m.location().url)) errors.push(m.text()); });
@@ -98,6 +98,20 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         check((await page.innerText(".huge")).startsWith("I'm cold"), "finds the sentence");
         check(colors.size === 1, "the screen keeps one background the whole time");
         check(errors.length === 0, `no errors on the page ${errors[0] || ""}`);
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
+      if (name === "missed") {                    // the eye can't be seen during practice: it must say so on the screen, and not go on forever
+        await see("Practice 1 of 12", 60);
+        await page.evaluate(() => { PLAN.hideAfter = 0; });
+        await see("I couldn't read that one", 60);
+        await snap("missed");
+        check((await page.innerText("#live-screen")).includes("I could only see your pupil"), "says on the screen why an answer wasn't counted");
+        await see("because I missed 3 answers", 90);
+        await snap("stopped");
+        check(true, "stops after three and says why");
+        await press("learn");
+        await see("Practice can't start yet", 5);
+        check(true, "won't start practice while it can't see the pupil");
         await browser.close(); server.close(); process.exit(failed ? 1 : 0);
       }
       if (name === "breaks") await page.evaluate(() => { PRACTICE.EACH = 3; });   // to save time

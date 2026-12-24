@@ -30,10 +30,10 @@ This is the easier way, because the person can see the questions. The iPhone is 
 
 1. Open `#camera` in Chrome on the Mac. Put the Mac 2 m away, straight ahead.
 2. Lock the iPhone and put it on a stand 25 cm from the face, just below the view of the screen, back camera facing them. Both eyes must be in the picture. If the Mac doesn't see the iPhone, plug it in.
-3. Fix a dot 15 cm from the eyes.
+3. Fix a pen so its tip is 15 cm from the eyes. The pen tip does the job of the dot: looking at something near makes the pupil shrink.
 4. Start the camera. The app picks the iPhone, or switches to it when it connects, and says which camera it is using. A Mac's own camera usually can't see a dark pupil. Practice starts by itself once it sees the pupil.
 
-**It works without sound.** A hot air balloon on the screen shows when to answer. While it is on the ground, look at it. When it takes off, look at the dot for yes, or keep looking at the balloon for no. It floats up for the 5 seconds of the answer, then lands. The balloon and the background never change size or color, because a brighter screen would shrink the pupil too. The balloon can't make the eye focus nearer or farther. Only the dot does that.
+**It works without sound.** A hot air balloon on the screen shows when to answer. While it is on the ground, look at it. When it takes off, look at the pen tip for yes, or keep looking at the balloon for no. It floats up for the 5 seconds of the answer, then lands. The balloon and the background never change size or color, because a brighter screen would shrink the pupil too. The balloon can't make the eye focus nearer or farther. Only the pen tip does that. If an answer can't be read, the screen says why and asks again, and it stops after 3.
 
 **A face comes first.** `face.js` finds the face with Google's MediaPipe, and only one of its two eyes can be followed. Before this, the app once took a black and white shirt for an eye. On a phone, close to one eye, there is no whole face to find, so this check is only on computers.
 
