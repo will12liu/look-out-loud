@@ -14,6 +14,13 @@ const LIGHT_CHANGED = "the light changed";
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
 let eyeModel = null, faceFinder = null;        // loaded once, then kept for the next start
 const NOT_PHONE = /facetime|built-in|macbook|integrated/i;     // a computer's own camera
+// The iPhone's camera carries the phone's own name, which can be anything ("// Camera"). So: not the computer's own, not the
+// view of the desk, not made by a program. Browsers put numbers like (046d:0825) behind the names of USB cameras.
+const findPhone = cameras => {
+  const others = cameras.filter(d => d.label && !NOT_PHONE.test(d.label) && !/desk view|virtual|obs|snap camera/i.test(d.label));
+  return others.find(d => /iphone/i.test(d.label)) || others.find(d => !/\([0-9a-f]{4}:[0-9a-f]{4}\)/i.test(d.label)) || others[0];
+};
+const listCameras = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
 const now = () => performance.now() / 1000;
 const CHANGED = new Error("paused or stopped while waiting");
 const TOO_DARK = 90;        // the skin and the white of the eye should be at least this bright, from 0 to 255
@@ -61,8 +68,8 @@ class CameraEye {
     });
     if (COMPUTER) {
       // Their names are only known once the camera is allowed. Then switch to the iPhone, or the one picked last time.
-      this.cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
-      const wanted = this.cameras.find(d => d.label === localStorage.camera) || this.cameras.find(d => /iphone/i.test(d.label) && !/desk view/i.test(d.label));
+      this.cameras = await listCameras();
+      const wanted = this.cameras.find(d => d.label === localStorage.camera) || findPhone(this.cameras);
       if (wanted && wanted.label !== this.stream.getVideoTracks()[0].label) {
         this.stream.getTracks().forEach(t => t.stop());
         this.stream = await get(size, { deviceId: { exact: wanted.deviceId } });
@@ -490,12 +497,20 @@ class LiveApp {
     this.screen.find("no-iphone").hidden = this.eye.phone;
     this.screen.find("using").textContent = this.eye.phone ? `Using ${using}` : `Using ${using}, this computer's own camera. It usually can't see a dark pupil.`;
     list.onchange = () => { localStorage.camera = list.value; this.restartCamera(); };
-    // Switches by itself when an iPhone shows up.
-    navigator.mediaDevices.ondevicechange = async () => {
-      if (this.screen.name !== "aim" || !this.eye || this.eye.phone) return;
-      const found = (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === "videoinput" && /iphone/i.test(d.label) && !/desk view/i.test(d.label));
-      if (found && this.screen.name === "aim" && !this.eye.phone) { delete localStorage.camera; this.restartCamera(); }
-    };
+    // Switches by itself when an iPhone shows up. Browsers don't always report that, so it also looks every 3 seconds.
+    clearInterval(this.looking);
+    this.looking = setInterval(() => this.camerasChanged(), 3000);
+    navigator.mediaDevices.ondevicechange = () => this.camerasChanged();
+  }
+
+  async camerasChanged() {
+    const { eye } = this, aiming = () => this.screen.name === "aim" && this.eye === eye && !this.starting;
+    if (!eye || !aiming()) return;
+    const cameras = await listCameras(), names = list => list.map(d => d.label).join("\n");
+    if (!aiming() || names(cameras) === names(eye.cameras)) return;
+    const isNew = findPhone(cameras) && !findPhone(eye.cameras);
+    eye.cameras = cameras;
+    if (isNew && !eye.phone) { delete localStorage.camera; this.restartCamera(); } else this.showCameras();
   }
 
   // Looks for cameras again, or changes to the one just picked.

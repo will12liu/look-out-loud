@@ -70,7 +70,9 @@
   };
   draw(); setInterval(() => { if (!window.FREEZE) draw(); }, 1000 / 15);
   // Two cameras, like a Mac with an iPhone next to it.
-  const cameras = plan.computer ? ["FaceTime HD Camera", "My iPhone Desk View Camera", "My iPhone Camera"] : [];
+  // The phone's name can be anything, and it can show up late.
+  const phone = plan.phone || "My iPhone", cameras = !plan.computer ? [] : ["FaceTime HD Camera (5B00:3AA6)", ...(plan.late ? [] : [`${phone} Desk View Camera`, `${phone} Camera`])];
+  if (plan.late) setTimeout(() => cameras.push(`${phone} Desk View Camera`, `${phone} Camera`), plan.late);
   MediaDevices.prototype.enumerateDevices = async () => cameras.map((label, i) => ({ kind: "videoinput", label, deviceId: String(i) }));
   MediaDevices.prototype.getUserMedia = async ({ video }) => {
     if (plan.noCamera) throw new DOMException("no", "NotAllowedError");

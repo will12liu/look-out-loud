@@ -1,4 +1,4 @@
-// node tests/browser.js camera|computer|shirt|missed|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|computer|named|shirt|missed|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, computer: { computer: true }, shirt: { computer: true, noFace: true }, missed: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, computer: { computer: true }, named: { computer: true, phone: "//", late: 9000 }, shirt: { computer: true, noFace: true }, missed: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -19,7 +19,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
   }).listen(0);
   const address = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: ["demo", "computer", "shirt", "missed"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: ["demo", "computer", "named", "shirt", "missed"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack));
   page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|404/.test(m.text() + m.location().url)) errors.push(m.text()); });
@@ -70,6 +70,15 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       await page.waitForTimeout(8000);
       check(!(await page.locator(".checks .ok").count()), "nothing counts as an eye without a face");
       check((await page.innerText(".cameras")).includes("Using My iPhone Camera"), "says which camera is in use");
+    } else if (name === "named") {                // the iPhone links late, and its name doesn't say iPhone
+      await see("this computer's own camera", 20);
+      const box = await page.locator("[data-no-iphone]").boundingBox();
+      check(box.width > 400 && box.height < 200, "the note about the iPhone isn't squeezed");
+      await snap("before");
+      await see("Using // Camera", 30);
+      check(await page.inputValue("#cameras") === "// Camera", "switches to it by itself");
+      check(await page.locator("[data-no-iphone]").isHidden(), "and stops asking for an iPhone");
+      await snap("after");
     } else if (name === "blocked") {
       await see("The camera is blocked", 10);
       check(true, "says how to allow the camera");
