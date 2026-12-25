@@ -7,6 +7,7 @@ const SHAPE = { answer_seconds: 5, min_tracked: 0.5, sure: 0.75 };  // as in the
 const PRACTICE = {
   EACH: 6,             // this many yes and this many no at first. Twice as many if it's a close call
   PASS: 0.35,          // the gap (see practiceGap) that is good enough after the first 12
+  CIRCLES: 3,          // with the two circles: this many yes and this many no at first
   CLOSE: 0.10,         // a gap from here up to PASS is a close call: practice 12 more
   TRIES: 3,            // after this many refusals it stops offering. Trying until it passes would let luck in
   PASS_LONG: 0.30,     // the gap that is good enough after all 24

@@ -4,11 +4,13 @@
 (() => {
   const plan = window.PLAN = Object.assign({ target: "I'm cold", shrink: 0.2, blinkRate: 0.012, hideAfter: null }, window.PLAN_CHOICES);
   const heard = window.HEARD = [], tones = window.TONES = [];
+  if (plan.pen) localStorage.way = "pen";
   window.FREEZE = false;
   let wantsNear = false, near = false, lamp = false, target = 0.46, size = 0.46, drift = 0, blink = 0;
 
   const mind = text => {                       // what this patient would answer
     if (/^I can see|^Paused|^Practice/.test(text)) return null;
+    if (/^Look at (YES|NO)\.$/.test(text)) return text.includes("YES");
     if (/look at the (dot|pen tip)/.test(text)) return true;
     if (/looking at the (wall|balloon)/.test(text)) return false;
     if (text.startsWith("Should I say: ")) { window.OFFERED = text.slice(14); return window.OFFERED.startsWith(plan.target); }
@@ -47,7 +49,9 @@
   c.width = 1080; c.height = 1920;
   const bell = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-12)) * Math.cos(6.2832 * Math.random());
   const draw = () => {
-    target = near || lamp ? 0.46 * (1 - plan.shrink) : 0.46;
+    // With the two circles, the pupil follows the light of the one the patient looks at.
+    const circle = document.querySelector(`[data-circle=${wantsNear ? "yes" : "no"}]`), shade = circle && +(circle.style.background.match(/\d+/) || [188])[0] / 255;
+    target = circle ? 0.46 * (1 - plan.shrink * shade ** 2.2) : near || lamp ? 0.46 * (1 - plan.shrink) : 0.46;
     size += (target - size) * 0.12;
     drift = 0.97 * drift + 0.004 * bell();
     if (!blink && Math.random() < plan.blinkRate) blink = 4;

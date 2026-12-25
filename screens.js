@@ -23,6 +23,8 @@ const reading = `<div class="reading"><div class="turn" data-turn><strong data-r
 const balloon = `<div class="scene" aria-hidden="true"><svg class="road" viewBox="0 0 400 700" preserveAspectRatio="none"><path d="M0 610H400V700H0Z" fill="#6b4a35"/><path d="M196 610H204L290 700H110Z" fill="#8a6a55"/></svg>
   <svg class="balloon" data-balloon viewBox="0 0 200 260"><path d="M100 4C44 4 8 46 8 98C8 146 52 176 78 206H122C148 176 192 146 192 98C192 46 156 4 100 4Z" fill="#ffc83d"/><path d="M100 4C74 4 62 46 62 98C62 146 82 176 90 206H110C118 176 138 146 138 98C138 46 126 4 100 4Z" fill="#a9c8ff"/><path d="M82 208L86 230M118 208L114 230" stroke="#fff" stroke-width="3"/><rect x="82" y="229" width="36" height="27" rx="5" fill="#fff"/></svg></div>
   <div class="turn" data-turn role="status"><strong data-read>Look at the balloon</strong></div><p class="how"><b>Yes:</b> look at the pen tip. <b>No:</b> keep looking at the balloon.</p><p class="lost" data-size></p>`;
+// While practicing, the words above already say which answer it wants.
+const balloonOnly = balloon.replace(/<p class="how">.*?<\/p>/, "");
 // The setup on a computer, from the side.
 const macView = `<svg class="mac" viewBox="0 0 860 150" role="img" aria-label="From the side: your eye, a pen tip 15 cm away, the iPhone 25 cm away and a little lower, and this screen 2 m away.">
   <path class="to-far" d="M66 52L770 44"/><path class="to-near" d="M66 52L196 56"/>
@@ -32,7 +34,26 @@ const macView = `<svg class="mac" viewBox="0 0 860 150" role="img" aria-label="F
   <rect x="770" y="6" width="12" height="92" rx="4" fill="currentColor"/><path d="M776 98V122M740 122H806" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><text x="756" y="28" text-anchor="end">balloon on this screen: no</text>
   <path class="size" d="M66 128V140M66 134H204M204 128V140"/><text x="135" y="122" text-anchor="middle">15 cm</text><text x="324" y="146" text-anchor="middle">25 cm</text><text x="640" y="122" text-anchor="middle">2 m (6 ft)</text>
 </svg>`;
-const answerView = v => v.live && COMPUTER ? balloon : reading;
+// Which way to answer on a computer: the two circles on the screen, or near and far looks with a pen.
+// Asks for the size of the whole screen, because a tab that opens in the background has no size yet.
+const COMPUTER = matchMedia("(pointer: fine)").matches && screen.width >= 900;
+const ways = { circles: COMPUTER && localStorage.way !== "pen" };
+const takeTurns = `<div class="ways"><div><svg viewBox="0 0 300 110" aria-hidden="true"><circle cx="55" cy="55" r="48" fill="#fff"/><path d="M116 55H150M140 45L150 55L140 65" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="220" cy="55" r="48" fill="#7a5136"/><circle cx="220" cy="55" r="13" fill="#120c09"/></svg><b>Bright</b><span>Your circle gets bright, and your pupil shrinks.</span></div>
+  <div><svg viewBox="0 0 300 110" aria-hidden="true"><circle cx="55" cy="55" r="46" fill="#1a1a1a" stroke="#fff" stroke-width="3"/><path d="M116 55H150M140 45L150 55L140 65" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="220" cy="55" r="48" fill="#7a5136"/><circle cx="220" cy="55" r="25" fill="#120c09"/></svg><b>Dark</b><span>Your circle gets dark, and your pupil opens.</span></div></div>`;
+// The same eye twice, with the pupil as big as it was before the look and during it.
+const twoEyes = (before, after) => `<svg class="two" viewBox="0 0 520 150" aria-hidden="true">${[[90, before, "before"], [330, after, "during"]].map(([x, size, name]) => `<circle cx="${x}" cy="75" r="66" fill="#7a5136"/><circle cx="${x}" cy="75" r="${(66 * size).toFixed(1)}" fill="#120c09"/><text x="${x + 78}" y="82">${name}</text>`).join("")}</svg>`;
+// Two pictures for the first page of the lesson: near is yes, far is no.
+const nearFar = `<div class="ways"><div><svg viewBox="0 0 200 110" aria-hidden="true"><circle cx="50" cy="55" r="44" fill="#7a5136"/><circle cx="50" cy="55" r="13" fill="#120c09"/><path d="M118 40L136 47L176 98L160 106L122 56Z" fill="#ffc83d"/></svg><b>Yes</b><span>Look at the pen tip. It is close, so your pupil shrinks.</span></div>
+  <div><svg viewBox="0 0 200 110" aria-hidden="true"><circle cx="50" cy="55" r="44" fill="#7a5136"/><circle cx="50" cy="55" r="23" fill="#120c09"/><path d="M150 10C126 10 112 28 112 48C112 68 130 80 140 92H160C170 80 188 68 188 48C188 28 174 10 150 10Z" fill="#ffc83d"/><rect x="142" y="95" width="16" height="12" rx="3" fill="#fff"/></svg><b>No</b><span>Keep looking at the balloon. It is far away, so your pupil stays wide.</span></div></div>`;
+// Two circles that take turns being bright. LiveApp keeps their brightness up to date.
+const twoCircles = `<div class="circles"><div data-circle="yes"><b>YES</b></div><div data-circle="no"><b>NO</b></div></div><p class="turn under" data-turn role="status"><strong data-read></strong> <span class="lost" data-size></span></p>`;
+const answerView = v => !v.live || !COMPUTER ? reading : ways.circles ? twoCircles : balloon;
+// The setup with only the screen, from the side.
+const closeView = `<svg class="mac" viewBox="0 0 860 190" role="img" aria-label="From the side: your eye, about 30 cm from an iPhone that leans on its side against the bottom of this screen.">
+  <path class="to-far" d="M206 62L598 50"/><path d="M150 62Q176 32 206 62Q176 92 150 62Z" fill="#fff"/><circle cx="192" cy="62" r="10" class="pupil"/>
+  <path d="M640 6L606 156H470" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M598 92L578 150" stroke="#ffc83d" stroke-width="14" stroke-linecap="round"/>
+  <text x="455" y="182" text-anchor="end">iPhone on its side, leaning on the screen</text><text x="664" y="60">this screen</text>
+  <path class="size" d="M206 100V112M206 106H574M574 100V112"/><text x="330" y="134" text-anchor="middle">about 30 cm, one ruler</text></svg>`;
 // What the eye reports -> [the words on the screen, the color of the box]
 const TURNS = {
   "": ["Wait for the tone", ""], "Looking far": ["Wait for the tone", ""], "Waiting": ["Their turn", ""],
@@ -57,6 +78,11 @@ const threeChecks = step => `<ol class="three">${["yes", "no", "yes"].map((want,
 const pauseButton = v => v.live ? buttons(["pause", "Pause"]) : "";
 
 const SCREENS = {
+  // ---- The lesson before practice, on a computer. It moves on by itself, for people who can't press anything. ----
+  lesson: v => ["", statusLine("How to answer", "Nothing counts yet") + `<div class="big">${safe(v.title)}</div>${v.ways ? ways.circles ? takeTurns : nearFar : ""}${v.sizes ? twoEyes(...v.sizes) : ""}${v.lines.map(line => `<p class="say">${safe(line)}</p>`).join("")}<div class="push"></div>` +
+    buttons(...(v.stuck ? [["aim", "Check the camera"], ["skip", "Practice anyway"], ["next", "Try again", true]] : [["aim", "Stop"], ["skip", "Skip the lesson"], ["next", "Next", true]]))],
+  tryout: v => ["", statusLine(v.yes ? "Try a yes" : "Try a no", "Nothing counts yet") + ask("", v.text) + (ways.circles ? twoCircles : balloonOnly) + buttons(["aim", "Stop"], ["skip", "Skip the lesson"])],
+
   question: v => ["", statusLine(`Question ${v.number}`, v.again ? "Asking again, to be sure" : "") + alarm(v) + ask("", v.text) + answerView(v) +
     `<div class="list"><b>Best guesses. Nothing is confirmed.</b>${v.top.slice(0, 3).map(s => `<div><span><span>${safe(s.say)}</span><span>${percent(s.chance)}%</span></span><span class="bar"><i style="width:${percent(s.chance)}%"></i></span></div>`).join("")}</div>` + pauseButton(v)],
 
@@ -78,15 +104,26 @@ const SCREENS = {
     buttons(["aim", "Check the camera"], ["resume", "Continue", true])],
 
   // On a computer, with the iPhone as its camera. The computer stands where the far wall would be.
-  intro: v => v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>${macView}
+  intro: v => v.computer && ways.circles ? ["", statusLine("Set up", "1 of 3") + `<div class="big">You need this screen and your iPhone</div>${closeView}
+    <dl class="steps">
+      <dt>1</dt><dd><b>Lock your iPhone.</b> Lean it on its side against the bottom of this screen, back camera facing you.</dd>
+      <dt>2</dt><dd><b>Sit close,</b> with your face about 30 cm from the iPhone. Both eyes must be in its picture.</dd>
+      <dt>3</dt><dd><b>Stay indoors, away from windows.</b> Turn on a normal lamp, and turn this screen's brightness all the way up.</dd></dl>
+    <p class="tell"><b>That's all.</b> Next, it finds your eye. Then it shows you how to answer, one step at a time, and lets you try.</p>
+    <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}><span><b>Start by itself</b> once it sees your pupil.</span></label>
+    <label class="alone"><input type="checkbox" data-sound${v.sound ? " checked" : ""}><span><b>Use sound too.</b> It works without.</span></label>
+    <button class="line" data-do="way">Use a pen instead: near and far looks</button>
+    <p class="tiny">The two circles slowly get brighter and darker. No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
+    <p data-problem role="alert"></p>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])] : v.computer ? ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div><p class="tell"><b>What this is for:</b> answering yes or no with your pupil, without moving or talking. It shrinks when you look at something close. The camera sees that.</p>${macView}
     <dl class="steps">
       <dt>iPhone</dt><dd>It becomes this computer's camera. Lock it and put it on a stand just below your view of this screen, back camera facing you. Both eyes must be in the picture.</dd>
       <dt>Pen</dt><dd>A real pen, taped to something so it stays still. <b>Looking at its tip means yes</b>, because looking at something near makes your pupil shrink.</dd>
       <dt>Screen</dt><dd><b>Looking at the balloon means no.</b> It is far away, so your pupil stays wide.</dd>
-      <dt>Lamp</dt><dd>One, to the side. Keep the light steady.</dd></dl>
-    <p class="tell"><b>Answer when the balloon takes off.</b> It floats up for 5 seconds. At the pen, count slowly to 5, then look back at the balloon.</p>
+      <dt>Light</dt><dd>Indoors, away from windows, with one lamp to the side. Outside is too bright: it makes your pupil small already.</dd></dl>
+    <p class="tell"><b>You don't have to remember this.</b> Next, it finds your eye. Then it shows you what to do, one step at a time, and lets you try.</p>
     <label class="alone"><input type="checkbox" data-alone${v.alone ? " checked" : ""}><span><b>Start practice by itself</b> once it sees your pupil.</span></label>
     <label class="alone"><input type="checkbox" data-sound${v.sound ? " checked" : ""}><span><b>Use sound too.</b> It works without.</span></label>
+    <button class="line" data-do="way">Use only this screen, without a pen</button>
     <p class="tiny">No pictures are saved or sent. This is a student prototype, not a medical device. Don't use it for medical decisions.</p>
     <p data-problem role="alert"></p>` + buttons(["demo", "Back to demo"], ["camera", "Start camera", true])] :
   ["", statusLine("Set up", "1 of 3") + `<div class="big">Set it up like this</div>${sideView()}
@@ -106,15 +143,15 @@ const SCREENS = {
     buttons(...(v.learned ? [["learn", "Practice again"], ["resume", "Continue", true]] : [["learn", "Start practice", true]]))],
 
   practice: v => ["", statusLine(`Practice ${Math.min(v.done + 1, v.of)} of ${v.of}`, "Set up, 3 of 3") + dots(v.done, v.of) + ask("", v.text) +
-    (COMPUTER ? balloon : (/dot|wall/.test(v.text) ? sideView(v.text.includes("dot") ? "near" : "far") : "") + reading) +
-    `<p class="push">It learns this eye before it asks anything.</p>` + buttons(["aim", "Stop"])],
+    (COMPUTER ? ways.circles ? twoCircles : balloonOnly : (/dot|wall/.test(v.text) ? sideView(v.text.includes("dot") ? "near" : "far") : "") + reading) +
+    `<p class="push">${COMPUTER ? "It tells you which one to do. No questions yet." : "It learns this eye before it asks anything."}</p>` + buttons(["aim", "Stop"])],
 
   // The answer couldn't be read. It has the same background as practice, so the pupil has time to settle.
   missed: v => ["", statusLine(`Practice ${Math.min(v.done + 1, v.of)} of ${v.of}`, "Not counted") + dots(v.done, v.of) + `<div class="fill">${huge("I couldn't read that one.")}<p class="say">${safe(v.why)}</p><p class="say"><b>One more try.</b></p></div>` + buttons(["aim", "Stop"])],
 
   learned: v => v.works
-    ? ["blue", statusLine("Practice done") + `<div class="fill">${huge("It can read this eye, but not perfectly.")}${dots(v.right, v.of)}<p class="say"><b>${v.right} of ${v.of}</b> practice answers read right, before learning anything about this person. A near look shrank the pupil by <b>${percent(v.shrink)}%</b>.</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
-    : ["yellow", statusLine("Practice done") + `<div class="fill">${huge("It can't read this eye yet.")}<p class="say">The pupil did nearly the same thing for near and far looks. ${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you fixed something in the setup, reload the page to start again." : `Check for glare on the pupil, and that the ${COMPUTER ? "pen tip" : "dot"} is 15 cm away. It won't ask questions until this works.`}</p></div>` + buttons(["save", "Save numbers"], v.last ? ["demo", "Back to demo"] : ["aim", "Try again", true])],
+    ? ["blue", statusLine("Practice done") + `<div class="fill">${huge("It can read this eye, but not perfectly.")}${dots(v.right, v.of)}<p class="say"><b>${v.right} of ${v.of}</b> practice answers read right${v.swing ? `. The pupil followed the circles by <b>${(100 * v.swing).toFixed(1)}%</b> of its size.` : `, before learning anything about this person. A near look shrank the pupil by <b>${percent(v.shrink)}%</b>.`}</p></div>` + buttons(["save", "Save numbers"], ["begin", "Start asking", true])]
+    : ["yellow", statusLine("Practice done") + `<div class="fill">${huge(v.fixes ? "Yes and no looked the same." : "It can't read this eye yet.")}${v.fixes && ways.circles ? `<p class="say">It read ${v.right} of ${v.of} right. Your pupil has to follow the circle you look at more clearly.</p><ul class="fixes">${v.fixes.map(f => `<li>${safe(f)}</li>`).join("")}</ul>` : v.fixes ? `<p class="say">Your pupil shrank <b>${percent(v.near)}%</b> at the pen tip and <b>${percent(v.far)}%</b> at the balloon. The first has to be clearly bigger.</p><ul class="fixes">${v.fixes.map(f => `<li>${safe(f)}</li>`).join("")}</ul>` : ""}<p class="say">${v.fixes ? "" : "The pupil did nearly the same thing for near and far looks. "}${v.last ? "That was the third try, so it stops here. This method may not suit this person. If you fixed something in the setup, reload the page to start again." : v.fixes ? "" : "Check for glare on the pupil, and that the dot is 15 cm away. It won't ask questions until this works."}</p></div>` + buttons(["save", "Save numbers"], ...(v.last ? [["demo", "Back to demo"]] : v.fixes ? [["how", "Show me how again"], ["aim", "Try again", true]] : [["aim", "Try again", true]]))],
 };
 
 class Screen {
@@ -131,6 +168,7 @@ class Screen {
   show(name, values = {}) {
     const [color, html] = SCREENS[name](values);
     this.name = name;
+    this.goal = values.yes;            // on a computer: whether practice wants a yes, if it is practice
     this.box.className = `screen ${color}`;
     // The same buttons stay in place, so a tap or the keyboard's place isn't lost between questions.
     const fresh = document.createElement("template"), old = this.box.querySelector(".buttons");
@@ -157,7 +195,18 @@ class Screen {
   drawBalloon(phase, left, seen) {
     const up = phase === "Answer now", soon = left !== null && left > 0 && left <= 3;
     this.find("balloon").classList.toggle("up", up);
-    const words = up ? "Now" : TURNS[phase] && TURNS[phase][1] === "result" ? TURNS[phase][0] : phase === "Done" ? "Look at the balloon" : soon ? `Takes off in ${Math.ceil(left)}` : "Look at the balloon";
+    const words = up ? (this.goal === undefined ? "Now" : this.goal ? "Now: the pen tip" : "Now: stay here") : TURNS[phase] && TURNS[phase][1] === "result" ? TURNS[phase][0] : phase === "Done" ? "Back to the balloon" : soon ? `Takes off in ${Math.ceil(left)}` : "Look at the balloon";
+    if (this.find("read").textContent !== words) this.find("read").textContent = words;
+    this.find("size").textContent = seen ? "" : "I can't see your eye.";
+  }
+  // light is how bright YES is, from 0 to 1. NO gets the rest, so together they always give the same light.
+  drawCircles(light, phase, seen) {
+    for (const [name, part] of [["yes", light], ["no", 1 - light]]) {
+      const shade = Math.round(255 * (0.015 + 0.985 * part) ** (1 / 2.2));      // screens aren't linear: this makes the light itself add up
+      this.box.querySelector(`[data-circle=${name}]`).style.background = `rgb(${shade},${shade},${shade})`;
+    }
+    const target = this.goal === undefined ? "your answer" : this.goal ? "YES" : "NO";
+    const words = phase === "Answer now" ? `Keep looking at ${target}` : TURNS[phase] && TURNS[phase][1] === "result" ? TURNS[phase][0] : phase === "Done" ? "Done. You can blink." : `Look at ${target}. It starts soon.`;
     if (this.find("read").textContent !== words) this.find("read").textContent = words;
     this.find("size").textContent = seen ? "" : "I can't see your eye.";
   }

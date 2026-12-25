@@ -1,4 +1,4 @@
-// node tests/browser.js camera|computer|named|shirt|missed|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
+// node tests/browser.js camera|circles|flat|computer|named|confused|shirt|missed|breaks|refuse|close|alone|hidden|lamp|blocked|demo [picture folder]
 // Needs Playwright. Plays whole sessions in desktop Chromium with a fake
 // camera, so it says nothing about real eyes or iPhones.
 const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const [name = "demo", pictures] = process.argv.slice(2);
 const root = path.join(__dirname, "..");
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const plans = {
-  camera: {}, computer: { computer: true }, named: { computer: true, phone: "//", late: 9000 }, shirt: { computer: true, noFace: true }, missed: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
+  camera: {}, circles: { computer: true }, flat: { computer: true, shrink: 0 }, computer: { computer: true, pen: true }, confused: { computer: true, pen: true, shrink: 0 }, named: { computer: true, phone: "//", late: 9000 }, shirt: { computer: true, noFace: true }, missed: { computer: true }, refuse: { shrink: 0 }, close: {}, alone: {}, hidden: { hideAfter: 14 }, lamp: { lampAfter: 13 }, blocked: { noCamera: true }, breaks: {}, demo: {},
 };
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${text}`); if (!ok) failed++; };
@@ -19,7 +19,7 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
   }).listen(0);
   const address = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: ["demo", "computer", "named", "shirt", "missed"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: ["demo", "circles", "flat", "computer", "confused", "named", "shirt", "missed"].includes(name) ? { width: 1280, height: 780 } : { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack));
   page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|404/.test(m.text() + m.location().url)) errors.push(m.text()); });
@@ -86,9 +86,64 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
       await see("Pupil is clear", 40);
       check(await page.evaluate(() => document.querySelectorAll(".checks .ok").length >= 3), "aiming screen finds the eye");
       await snap("aim");
+      if (name === "circles") {                   // only the screen: YES and NO take turns being bright
+        await see("Look at your answer", 40);
+        await snap("lesson");
+        await see("Try", 25); await see("Look at YES", 5);
+        await page.waitForTimeout(6000);
+        await snap("tryout");
+        await see("I read YES", 30);
+        await snap("yes");
+        await see("I read NO", 60);
+        check(true, "the lesson reads a yes and a no that don't count");
+        await see("Practice 1 of 6", 30);
+        await page.waitForTimeout(5000);
+        await snap("practice");
+        const sums = await page.evaluate(async () => {      // the two circles together must always give the same light
+          const light = n => (+document.querySelector(`[data-circle=${n}]`).style.background.match(/\d+/)[0] / 255) ** 2.2, all = [];
+          for (let i = 0; i < 60; i++) { all.push(light("yes") + light("no")); await wait(0.05); }
+          return [Math.min(...all), Math.max(...all)];
+        });
+        check(sums[1] - sums[0] < 0.03, `both circles always add up to the same light (${sums.map(s => s.toFixed(3)).join(" to ")})`);
+        await page.waitForSelector("[data-do=begin]", { timeout: 200000 });
+        console.log("     " + (await page.innerText(".fill")).replace(/\s+/g, " "));
+        await snap("learned");
+        await press("begin");
+        await see("Is it about your breathing?", 40);
+        await page.waitForTimeout(5000);
+        await snap("question");
+        await page.waitForSelector(".three", { timeout: 400000 });
+        await page.waitForTimeout(6000);
+        await snap("check");
+        await page.waitForSelector("[data-do=again]", { timeout: 150000 });
+        check((await page.innerText(".huge")).startsWith("I'm cold"), "finds the sentence");
+        check(errors.length === 0, `no errors on the page ${errors[0] || ""}`);
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
+      if (name === "flat") {                      // the pupil doesn't follow the circles
+        await see("Look at your answer", 40);
+        await press("skip");
+        await see("Yes and no looked the same", 300);
+        await snap("result");
+        check(!(await page.locator("[data-do=begin]").count()), "refuses an eye that doesn't follow the circles");
+        check((await page.innerText(".fixes")).includes("look only at that one"), "and says what to change");
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
       if (name === "computer") {
         check(await page.inputValue("#cameras") === "My iPhone Camera", "picks the iPhone by itself");
         await page.evaluate(() => { PRACTICE.EACH = 3; });
+        await see("You answer with your pupil", 40);
+        await snap("lesson1");
+        await see("Wait for the balloon", 25);
+        await snap("lesson2");
+        await see("Try a yes", 25);
+        await page.waitForTimeout(7500);
+        await snap("tryout");
+        await see("That's a yes", 25);
+        await snap("yes");
+        await see("That's a no", 40);
+        await snap("no");
+        check(true, "the lesson lets them try a yes and a no first");
         await see("Practice 1 of 6", 40);
         check(true, "starts practice by itself");
         await page.waitForTimeout(8000);
@@ -109,8 +164,27 @@ const check = (ok, text) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${te
         check(errors.length === 0, `no errors on the page ${errors[0] || ""}`);
         await browser.close(); server.close(); process.exit(failed ? 1 : 0);
       }
+      if (name === "confused") {                  // the pupil never shrinks: the lesson and the result must say what to change
+        await page.evaluate(() => { PRACTICE.EACH = 2; });
+        await see("You answer with your pupil", 40);
+        await press("next"); await press("next");
+        await see("Not quite", 40);
+        await snap("notquite");
+        await page.waitForSelector("[data-do=skip]:text('Practice anyway')", { timeout: 90000 });
+        check(true, "after three tries the lesson waits for a choice");
+        await press("skip");
+        await see("Yes and no looked the same", 120);
+        await snap("result");
+        check((await page.innerText(".fixes")).includes("until you see it sharply"), "the result says what to change");
+        await press("how");
+        await see("You answer with your pupil", 40);
+        check(true, "and the lesson can be seen again");
+        await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+      }
       if (name === "missed") {                    // the eye can't be seen during practice: it must say so on the screen, and not go on forever
-        await see("Practice 1 of 12", 60);
+        await see("Look at your answer", 40);
+        await press("skip");
+        await see("Practice 1 of 6", 60);
         await page.evaluate(() => { PLAN.hideAfter = 0; });
         await see("I couldn't read that one", 60);
         await snap("missed");

@@ -24,7 +24,23 @@ Run that in this folder, then open http://localhost:8000 .
 - **The first page is the demo.** You control a drawn eye. It needs no camera.
 - **"Camera prototype"** (or `#camera` at the end of the address) is the real app. On a phone it needs an https address, because browsers block the camera anywhere else.
 
-## Use it with a real eye, on a Mac
+## Use it with only a Mac's screen and an iPhone
+
+This is what `#camera` opens on a computer. There is no pen, no far wall and no sound to set up.
+
+1. Lock the iPhone and lean it on its side against the bottom of the Mac's screen, back camera facing you. It becomes the Mac's camera (Apple calls this Continuity Camera).
+2. Sit with your face about 30 cm from it, indoors, away from windows.
+3. Two circles, YES and NO, slowly take turns being bright. Look at your answer. The pupil shrinks when that circle gets bright and opens when it gets dark, and the app sees which circle it follows. One answer takes about 15 seconds.
+4. A short lesson shows this and lets you try a yes and a no. Then 6 practice answers decide if it can read this eye, or 12 if it's a close call.
+
+`circles.js` holds the method. Both circles together always give the same light. It still reads the size of the pupil, not where you look: the direction of the eye is never used. Looking at neither circle usually gives no answer, while with near and far looks it counts as no.
+
+**What is shown, and what isn't.** The idea comes from Mathôt et al. (2016), where 10 people picked one of two options correctly 89% of the time, in about 15 seconds. They used a lab eye tracker, faster changes, and kept their eyes on the middle. We changed all three, so their score isn't ours. We checked the method on 132 people's recorded resting pupils: with no reaction to the circles, 0.6% of 3,000 simulated practices passed. With a simulated 10% reaction 64% passed, and with 20%, 89%. The reactions were made up by us. **It has not been tested on a real eye yet.**
+
+## Use it with near and far looks, on a Mac
+
+Press "Use a pen instead" on the setup page.
+
 
 This is the easier way, because the person can see the questions. The iPhone is the Mac's camera (Apple calls this Continuity Camera), and the Mac's screen is also the far thing to look at.
 

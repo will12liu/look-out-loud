@@ -7,8 +7,6 @@ const ZOOM = 2;
 const NEEDED_WIDTH = 50;    // the iris must be this many pixels wide
 // On a computer, the iPhone can be the camera (Apple calls it Continuity Camera).
 // The computer's screen shows the questions and is also the far thing to look at.
-// Asks for the size of the whole screen, because a tab that opens in the background has no size yet.
-const COMPUTER = matchMedia("(pointer: fine)").matches && screen.width >= 900;
 const LIGHT_LIMIT = 0.12;   // if the picture gets this much brighter or darker, the answer isn't used
 const LIGHT_CHANGED = "the light changed";
 const MODEL_SECONDS = 90;   // stop waiting for the eye model after this long
@@ -28,6 +26,8 @@ const SOUND_STOPPED = "The phone's sound stopped, so they can't hear the questio
 const CAMERA_FROZE = "The camera picture froze. If it stays frozen, reload the page.";
 const SPOILED = "Too many practice answers were spoiled by blinks, glare or changing light. Fix that, then start again.";
 const FIND_EYE = COMPUTER ? "I can't see a face. Get both eyes in the picture." : "I can't see an eye. Point the back camera at one eye, about 35 centimeters away.";
+const SMALL_PUPIL = 0.28;   // resting pupil, as a share of the iris. Below this it is probably too bright, and there is little left to shrink
+const TOO_BRIGHT = "Your pupil is already very small. It's probably too bright here. Go indoors, away from windows. Or press Start practice to try anyway.";
 const TURN_ON = "It's too dark to read the pupil. Turn on a lamp.";
 const SLEEPY = COMPUTER ? "This computer may go to sleep. Keep it awake." : "This phone may lock itself. In Settings, set Auto-Lock to Never.";
 // The same reasons, for someone alone who only hears them.
@@ -36,6 +36,25 @@ const OUT_LOUD = {
   [CAMERA_FROZE]: "The camera picture froze. If it stays frozen, reload the page.",
   [SPOILED]: "I missed too many answers. Blinks, glare or changing light can do that.",
 };
+
+// What practice and the lesson say on a computer.
+const PEN = "When it takes off, look at the pen tip.", STAY = "Keep looking at the balloon.";
+// Practice didn't work: what to change, the most likely cause first. near and far are how much the pupil shrank at each.
+const whatToFix = (near, far, rest, seen) => [
+  rest < SMALL_PUPIL && `It's probably too bright. Your pupil was already small, ${percent(rest)}% of the iris. Go indoors, away from windows.`,
+  far > 0.07 && "Your pupil also shrank at the balloon. Don't look at the pen for those, and keep the light steady.",
+  near < 0.1 && "Look hard at the pen tip until you see it sharply, and stay there until the balloon lands. It must be 15 cm from your eyes.",
+  seen < 0.85 && `I lost your pupil ${percent(1 - seen)}% of the time. Turn so no light or window is mirrored in it.`,
+].filter(Boolean).concat("Wait for the balloon to take off before you move your eyes.").slice(0, 3);
+
+const LOOK = yes => `Look at ${yes ? "YES" : "NO"}.`;
+// The same, for the two circles.
+const whatToFixCircles = (swing, rest, seen) => [
+  rest < SMALL_PUPIL && `It's probably too bright. Your pupil was already small, ${percent(rest)}% of the iris. Go indoors, away from windows.`,
+  "Pick the circle it asks for, and look only at that one until it says done. Don't look back and forth.",
+  seen < 0.85 && `I lost your pupil ${percent(1 - seen)}% of the time. Keep your head still, and turn so no lamp or window is mirrored in your eye.`,
+  swing < 0.05 && "Turn this screen's brightness all the way up, sit closer, and make the room a little darker.",
+].filter(Boolean).slice(0, 3);
 
 class CameraEye {
   constructor(voice) {
@@ -217,6 +236,10 @@ class CameraEye {
   // Light shrinks the pupil too, and that looks the same as a near look.
   // Compares each second of the answer with the 2 seconds before the tone.
   lightChanged(tone) {
+    if (ways.circles) {                       // the circles take turns, so compare whole turns with each other
+      const turn = 2 * CIRCLES.HALF, parts = Array.from({ length: CIRCLES.TURNS }, (_, i) => middle(this.light.filter(p => p[0] >= tone + i * turn && p[0] < tone + (i + 1) * turn).map(p => p[1])));
+      return parts.some(p => Math.abs(p / parts[0] - 1) > LIGHT_LIMIT);
+    }
     const brightness = (from, to) => middle(this.light.filter(p => p[0] - tone >= from && p[0] - tone < to).map(p => p[1]));
     const before = brightness(-2, 0.2);
     return [0.2, 1, 2, 3, 4].some(s => Math.abs(brightness(s, s + 1) / before - 1) > LIGHT_LIMIT);
@@ -282,6 +305,7 @@ class CameraEye {
     let heard = await this.unlessDropped(this.voice.say(text));
     if (!heard) heard = await this.unlessDropped(this.voice.say(text));     // once more before giving up
     if (!heard) { this.onHelp(SOUND_STOPPED); throw CHANGED; }
+    if (ways.circles) return this.watchCircles();
     const rested = Math.max(this.lastAnswer, began) + REST_SECONDS;
     this.startsAt = Math.max(rested, now() + 0.6);
     await this.unlessDropped(wait(Math.max(0.6, rested - now())));
@@ -298,11 +322,33 @@ class CameraEye {
     return this.toneAt;
   }
 
+  // The two circles take turns being bright. Gives back when they started.
+  async watchCircles() {
+    this.phase = "";
+    await this.unlessDropped(wait(CIRCLES.SETTLE));
+    this.voice.tone(ANSWER_TONE);
+    this.yesFirst = Math.random() < 0.5;              // so slow drift of the pupil can't look like the same answer every time
+    this.toneAt = now();
+    this.phase = "Answer now";
+    await this.unlessDropped(wait(answerSeconds() + 0.2));
+    this.voice.tone(LOW_TONE);
+    this.lastAnswer = now();
+    this.phase = "Done";
+    return this.toneAt;
+  }
+
+  // How bright the YES circle is right now, from 0 to 1.
+  yesLight() {
+    if (this.phase !== "Answer now") return 0.5;
+    const light = firstLight(now() - this.toneAt);
+    return this.yesFirst ? light : 1 - light;
+  }
+
   // Used by Conversation. After a pause it gives back "paused".
   async ask(text, fact, stopped) {
     try {
       const tone = await this.watch(text);
-      const answer = this.lightChanged(tone) ? { label: "unsure", chance: null, why: LIGHT_CHANGED } : this.tracker.answer(tone, this.model);
+      const answer = this.lightChanged(tone) ? { label: "unsure", chance: null, why: LIGHT_CHANGED } : ways.circles ? readCircles(swing(choosePupils(this.tracker.found), tone, this.yesFirst), this.model) : this.tracker.answer(tone, this.model);
       this.phase = { yes: "Yes", no: "No", unsure: "Unsure" }[answer.label];
       await this.unlessDropped(wait(1));
       return answer;
@@ -316,12 +362,12 @@ class CameraEye {
   // Used in practice. Gives back the features, or null if too much was hidden or the light changed.
   async example(text) {
     const tone = await this.watch(text);
-    const trace = choosePupils(this.tracker.found).filter(p => p.t > tone - 2);
+    const trace = choosePupils(this.tracker.found).filter(p => p.t > tone - (ways.circles ? 0 : 2));
     await this.unlessDropped(wait(0.4));               // so the next words don't start over the low tone
-    const light = this.lightChanged(tone), row = light ? null : makeFeatures(trace, tone, SHAPE);
+    const light = this.lightChanged(tone), row = light ? null : ways.circles ? swing(trace, tone, this.yesFirst) : makeFeatures(trace, tone, SHAPE);
     const seen = trace.length ? trace.filter(p => p.ratio !== null).length / trace.length : 0;
     const why = row ? "" : trace.length < 15 ? "The camera sent almost no pictures. Keep this page in front." : light ? "The light on your face changed. Keep the lamp and the room steady." : `I could only see your pupil ${Math.round(100 * seen)}% of the time.${COMPUTER && !this.phone ? " This computer's own camera is usually too weak for that. Use an iPhone." : " Hold still, and keep the lamp's reflection off your pupil."}`;
-    return { row, why, trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
+    return { row, why, seen, rest: middle(trace.filter(p => p.ratio !== null && (ways.circles || p.t < tone + 0.2)).map(p => p.ratio)), trace: trace.map(p => ({ t: +(p.t - tone).toFixed(3), ratio: p.ratio })) };
   }
 
   pause() {
@@ -335,7 +381,7 @@ class CameraEye {
   cancel() { this.dropAnswer(); const go = this.resume; this.resumed = null; if (go) go(); }
 
   redraw() {}
-  explain(why) { return why === LIGHT_CHANGED ? "The light changed, and light moves the pupil too. Keep the room steady." : why === "the change was not clear" ? "The pupil change was too small to call." : "They blinked or the pupil was hidden for too long."; }
+  explain(why) { return why === LIGHT_CHANGED ? "The light changed, and light moves the pupil too. Keep the room steady." : why === "the change was not clear" ? ways.circles ? "Your pupil didn't clearly follow one circle. Look only at your answer until it says done." : "The pupil change was too small to call." : "They blinked or the pupil was hidden for too long."; }
   // Gives back whether there was a pause.
   async breather() {
     const turn = this.turn;
@@ -355,6 +401,10 @@ class LiveApp {
       camera: () => this.startCamera(),
       aim: () => { this.alone = !!this.solo && this.screen.name === "learned"; this.aim(); },
       learn: () => this.learn(),
+      way: () => { ways.circles = !ways.circles; localStorage.way = ways.circles ? "circles" : "pen"; this.taught = false; this.open(); },
+      next: () => { if (this.next) this.next(); },
+      skip: () => { this.taught = true; this.eye.cancel(); this.learn(true); },
+      how: () => { this.taught = false; this.alone = !!this.solo; this.aim(); },
       cameras: () => this.restartCamera(),
       begin: () => this.ready(),
       restart: () => this.ready(),
@@ -363,6 +413,11 @@ class LiveApp {
       again: () => { this.tapped(); sayFinal(voice, this.screen, this.said); },
       save: () => this.save(),
     });
+    const draw = () => {
+      requestAnimationFrame(draw);
+      if (this.eye && this.screen.box.querySelector("[data-circle]")) this.screen.drawCircles(this.eye.yesLight(), this.eye.phase, this.eye.eye || this.eye.tracker.lost < 15);
+    };
+    draw();
     // Any tap means someone is here, and it can bring the sound back.
     box.addEventListener("click", () => { this.telling = null; if (this.eye) this.voice.unlock(); }, true);
     document.addEventListener("visibilitychange", () => {
@@ -445,6 +500,7 @@ class LiveApp {
         [h.width >= NEEDED_WIDTH, "Close enough", COMPUTER ? "Move the camera closer to your eye." : "Move the phone closer."],
         [h.clear, "Pupil is clear", h.enough ? COMPUTER ? "I can't see the pupil. Open your eye wide, and move the lamp to the side." : "Can't see the pupil well. Move the lamp or cover reflections." : "Checking the pupil. Hold still."],
       ];
+      if (COMPUTER && h.clear && middle(eye.tracker.recent(3).filter(p => p.ratio !== null).map(p => p.ratio)) < SMALL_PUPIL) checks.push([false, "", TOO_BRIGHT]);
       if (this.alone) {
         if (!this.voice.canPlay()) this.voice.wake();
         const more = [[this.voice.canPlay(), "", "The sound stopped. Tap the screen."], [eye.tracker.network, "", "The eye model didn't load. Reload the page."], [!eye.sleepy || this.warned, "", SLEEPY]];
@@ -458,6 +514,8 @@ class LiveApp {
       const html = checks.filter(([ok, good], i) => ok ? good : !COMPUTER || i === first)      // on a computer, one thing to fix at a time
         .map(([ok, good, bad]) => `<div class="${ok ? "ok" : ""}">${ok ? good : bad}</div>`).join("");
       if (html !== this.checksShown || !screen.find("checks").innerHTML) screen.find("checks").innerHTML = this.checksShown = html;
+    } else if (screen.box.querySelector("[data-circle]")) {
+      // Drawn in drawCircles, more often than there are camera pictures.
     } else if (screen.find("balloon")) {
       screen.drawBalloon(eye.phase, eye.startsAt === null ? null : eye.startsAt - t, eye.health().found);
     } else if (screen.find("line") && screen.name !== "unsure") {
@@ -480,7 +538,7 @@ class LiveApp {
     this.guided = text;
     if (!text && this.screen.find("ready")) this.screen.find("ready").hidden = false;
     if (text === SLEEPY) this.warned = true;
-    this.speak(text || (this.eye.model ? (COMPUTER ? "I can see your pupil. When the balloon takes off, look at the pen tip for yes, or keep looking at the balloon for no. Questions start now." : "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now.") : COMPUTER ? "I can see your pupil. Keep your head still and look at the balloon. Practice takes about 3 minutes. It starts now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
+    this.speak(text || (this.eye.model ? (ways.circles ? "I can see your pupil. Look at YES or NO to answer. Questions start now." : COMPUTER ? "I can see your pupil. When the balloon takes off, look at the pen tip for yes, or keep looking at the balloon for no. Questions start now." : "I can see your pupil. Look at the wall. After each high tone, look at the dot for yes, or keep looking at the wall for no. Questions start now.") : ways.circles ? "I can see your pupil. Keep your head still. It starts now." : COMPUTER ? "I can see your pupil. Keep your head still and look at the balloon. Practice takes about 3 minutes. It starts now." : "I can see your pupil. Keep your head still and look at the wall. After each high tone, do what I said. Stop at the low tone. Practice takes about 3 minutes. It starts now.")).then(heard => {
       this.guidedAt = now();
       // Only if they heard it, and the eye didn't get lost while it was talking.
       if (heard && !text && !this.guiding && this.alone && this.screen.name === "aim") this.eye.model ? this.begin() : this.learn();
@@ -538,34 +596,101 @@ class LiveApp {
     this.tell("Practice keeps stopping. Please look at the screen.");
   }
 
-  async learn() {
+  // Waits until the words were read, or someone pressed Next.
+  async lessonPage(values, seconds) {
+    this.screen.show("lesson", values);
+    const said = [values.title, ...values.lines].join(" ");
+    await this.eye.unlessDropped(Promise.race([Promise.all([this.voice.say(said), wait(seconds)]), new Promise(done => { this.next = done; })]));
+    this.voice.hush();
+  }
+
+  // Shows someone new what to do, and lets them try a yes and a no that don't count.
+  async teach(mine) {
+    const { eye } = this, stopped = () => mine !== this.learning;
+    if (ways.circles) return this.teachCircles(stopped);
+    await this.lessonPage({ title: "You answer with your pupil", ways: true, lines: ["You only move your eyes. Keep your head still."] }, 14);
+    if (stopped()) return;
+    await this.lessonPage({ title: "Wait for the balloon", lines: ["Always start by looking at the balloon.", "When it takes off, answer. Keep looking there until it lands, about 5 seconds.", "Then look at the balloon again."] }, 14);
+    for (const yes of [1, 0]) {
+      for (let tries = 1; !stopped(); tries++) {
+        const text = yes ? PEN : STAY;
+        this.screen.show("tryout", { text, yes });
+        const { row, why, rest } = await eye.example(text);
+        if (stopped()) return;
+        const shrank = row ? Math.max(0, -row[1]) : 0, good = row && (predict(row, STARTER).chance > 0.5) === !!yes;
+        const sizes = row && [rest, rest * (1 - shrank)], change = `Your pupil shrank ${percent(shrank)}%.`;
+        if (good) {
+          await this.lessonPage({ title: yes ? "That's a yes" : "That's a no", sizes, lines: [yes ? change : `${change} That is small enough to count as no.`] }, 6);
+          break;
+        }
+        const stuck = tries % 3 === 0, lines = !row ? [why] : yes
+          ? [`${change} That's too little for a yes.`, rest < SMALL_PUPIL ? "It was already very small, so it's probably too bright here. Go indoors, away from windows." : "Look hard at the pen tip, until you see it sharply, and stay there. It should be 15 cm from your eyes."]
+          : [`${change} For a no it has to stay wide.`, "Keep your eyes on the balloon the whole time, also while it goes up. Don't look at the pen."];
+        await this.lessonPage({ title: !row ? "I couldn't read that one" : "Not quite. Try again", sizes, lines, stuck }, stuck ? 1e6 : 9);
+      }
+    }
+    if (stopped()) return;
+    await this.lessonPage({ title: "Now the real practice", lines: [`${2 * PRACTICE.EACH} answers, just like those two. It tells you each time which one to do.`, "Wait for the balloon before you move your eyes."] }, 8);
+    if (!stopped()) this.taught = true;
+  }
+
+  async teachCircles(stopped) {
+    const { eye } = this;
+    await this.lessonPage({ title: "Look at your answer. That's all.", ways: true, lines: ["You will see two circles, YES and NO. They slowly take turns being bright. The camera sees which one your pupil follows."] }, 15);
+    if (stopped()) return;
+    for (const yes of [1, 0]) {
+      for (let tries = 1; !stopped(); tries++) {
+        const text = LOOK(yes);
+        this.screen.show("tryout", { text, yes });
+        const { row, why, rest } = await eye.example(text);
+        if (stopped()) return;
+        // Nothing is known about this person yet, so this is only a first impression.
+        const far = row ? howFar(row, circleStarter()) * (yes ? 1 : -1) : 0, size = row ? 200 * Math.hypot(...row) : 0;
+        if (row && far > 0.3) {
+          await this.lessonPage({ title: `I read ${yes ? "YES" : "NO"}`, lines: [`Your pupil followed the ${yes ? "YES" : "NO"} circle. It changed by ${size.toFixed(1)}% each time.`] }, 5);
+          break;
+        }
+        const stuck = tries % 3 === 0;
+        await this.lessonPage({ title: row ? "I couldn't tell yet" : "I couldn't see that one", stuck, lines: !row ? [why] : [rest < SMALL_PUPIL ? "Your pupil is already very small. It's probably too bright here. Go indoors, away from windows." : `Look only at the ${yes ? "YES" : "NO"} circle, the whole time, until it says done.`, "Sitting closer and a brighter screen help too."] }, stuck ? 1e6 : 8);
+      }
+    }
+    if (stopped()) return;
+    await this.lessonPage({ title: "Now the real practice", lines: [`${2 * PRACTICE.CIRCLES} answers, just like those two. It tells you which circle to look at.`] }, 6);
+    if (!stopped()) this.taught = true;
+  }
+
+  // sure: skips the check, because it was just done.
+  async learn(sure) {
     this.tapped();
-    if (COMPUTER) {                       // practice would only miss every answer
+    if (COMPUTER && !sure) {                       // practice would only miss every answer
       const h = this.eye.health(), problem = !h.face ? FIND_EYE : h.dark ? TURN_ON : !h.eyeThere ? "I can't find your eye yet." : h.width < NEEDED_WIDTH ? "The camera is too far from your eye." : !h.clear ? "I can't see your pupil well enough yet." : "";
       if (problem) { this.screen.find("not-yet").textContent = `Practice can't start yet. ${problem}${this.eye.phone ? "" : " This computer's own camera is usually too weak. Connect your iPhone."}`; this.screen.find("not-yet").hidden = false; return; }
     }
     if (this.talk) { this.talk.stop(); this.talk = null; }
     const { eye } = this, mine = this.learning = {};
     const todo = [], rows = [], labels = [], traces = [];
+    const rests = [], shares = [];
     let missed = 0, unread = "", of = 0, result = null;
     const addRound = () => {
-      for (let i = 0; i < PRACTICE.EACH; i++) todo.push(1, 0);
+      for (let i = 0; i < (ways.circles ? PRACTICE.CIRCLES : PRACTICE.EACH); i++) todo.push(1, 0);
       todo.sort(() => Math.random() - 0.5);
       of += todo.length;
     };
     addRound();
     try {
+      if (COMPUTER && !this.taught) { await this.teach(mine); if (mine !== this.learning) return; }
       while (todo.length) {
         const yes = todo.shift();
-        const text = COMPUTER ? (yes ? "When it takes off, look at the pen tip." : "Keep looking at the balloon.") : yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
-        this.screen.show("practice", { text, done: rows.length, of });
-        const { row, trace, why } = await eye.example(unread + text);
+        const text = ways.circles ? LOOK(yes) : COMPUTER ? (yes ? PEN : STAY) : yes ? "At the tone, look at the dot." : "At the tone, keep looking at the wall.";
+        this.screen.show("practice", { text, yes, done: rows.length, of });
+        const { row, trace, why, rest, seen } = await eye.example(unread + text);
         if (mine !== this.learning) return;
         unread = row || COMPUTER ? "" : "I couldn't read that one. ";
         if (row) {
+          rests.push(rest); shares.push(seen);
           rows.push(row); labels.push(yes); traces.push(trace);
           if (todo.length) continue;
-          result = learnEye(rows, labels, predict);
+          result = ways.circles ? learnCircles(rows, labels) : learnEye(rows, labels, predict);
           if (!result.more) break;
           addRound();
           this.screen.show("practice", { text: "Almost clear. A few more, to be sure.", done: rows.length, of });
@@ -586,12 +711,14 @@ class LiveApp {
       }
     } catch (e) { if (e !== CHANGED) throw e; return; }
     this.learning = false;
-    this.practiceData = { made: new Date().toISOString(), features: "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
+    this.practiceData = { made: new Date().toISOString(), features: ways.circles ? "pupil swing in time with the YES circle, and a quarter turn later" : "relative pupil change: early, middle, late, smallest", labels, rows, traces, camera: eye.health().facts, network: !!eye.tracker.network, right: result.right, of: result.of, gap: result.gap };
     if (!result.works) this.refused = (this.refused || 0) + 1;
     eye.model = result.works ? result.model : null;
     if (this.alone) this.tell(result.works ? "Practice is done. It can read your eye. Look at the screen." : "Practice is done. It can't read your eye yet. Look at the screen.");
     this.alone = false;       // from here on, they can read the screen
-    this.screen.show("learned", { ...result, last: this.refused >= PRACTICE.TRIES });
+    const shrank = want => Math.max(0, -middle(rows.filter((_, i) => labels[i] === want).map(r => r[1]))), near = shrank(1), far = shrank(0);
+    const fixes = COMPUTER && !result.works ? ways.circles ? whatToFixCircles(result.swing, middle(rests), middle(shares)) : whatToFix(near, far, middle(rests), middle(shares)) : null;
+    this.screen.show("learned", { ...result, near, far, fixes, last: this.refused >= PRACTICE.TRIES });
   }
 
   // Someone alone needs time to get back in front of the camera, so aim out loud first.
