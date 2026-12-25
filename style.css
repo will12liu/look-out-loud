@@ -252,17 +252,20 @@ select { width: 100%; height: 48px; padding: 0 12px; font: 600 16px Figtree, san
 #live .balloon { position: absolute; left: 50%; bottom: 8%; height: 46%; transform: translate(-50%, 0); transition: transform 0.9s ease-in-out; }
 #live .balloon.up { transform: translate(-50%, -92%); transition: transform 5s cubic-bezier(0.3, 0, 0.7, 1); }
 @media (pointer: fine) and (min-width: 900px) {
-  #live .screen { max-width: 1180px; padding: 32px 40px; }
+  #live .screen { max-width: 1180px; padding: 32px 40px 24px; }
   #live .steps { font-size: 20px; }
   #live .checks { font-size: 24px; }
   /* Aiming: the words on the left, the picture on the right. */
   #live .screen { position: relative; }
   #live .target { position: absolute; right: 40px; top: 90px; width: 460px; }
   #live .view { max-height: none; }
-  #live .checks, #live .cameras, #live .screen:has(.target) .alarm, #live .target ~ .ready, #live .tiny[data-facts] { max-width: calc(100% - 510px); }
+  #live .checks, #live .cameras, #live .screen:has(.target) > .alarm, #live .target ~ .ready, #live .tiny[data-facts] { max-width: calc(100% - 510px); }
   #live:has(.screen), #live .screen { color: #fff; background: var(--night); --soft: var(--night-2); --line: #fff; --ring: var(--yellow); }
   #live .screen .three li { border-color: #fff; }
   #live .screen .three .current { color: var(--ink); }
+  /* No iPhone yet: that is the first thing to fix, so it goes above the checks. */
+  #live .screen:has([data-no-iphone]:not([hidden])) > :is(.status, .big) { order: -2; }
+  #live .screen:has([data-no-iphone]:not([hidden])) > .cameras { order: -1; }
   #live .ready { font-size: 34px; font-weight: 800; color: var(--yellow); }
   #live .cameras .alarm button { color: inherit; border-color: currentColor; min-height: 36px; padding: 4px 12px; }
   /* Answering: the words on the left, the balloon on the right. */
